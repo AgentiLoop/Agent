@@ -219,12 +219,15 @@ final class WebSearchStatsStore {
     /// Record OpenAI's hosted web search from a finished `web_search_call`
     /// output item (Responses API). Only `search` actions are recorded — page
     /// opens and in-page finds are not searches. The item carries the queries
-    /// but no result list; results are cited in the model's reply.
-    func recordOpenAISearch(item: [String: Any]) {
+    /// but no result list; results are cited in the model's reply and
+    /// attached afterwards by `attachOpenAICitations`. Returns the history
+    /// entry's id.
+    @discardableResult
+    func recordOpenAISearch(item: [String: Any]) -> UUID? {
         guard let action = item["action"] as? [String: Any],
-              action["type"] as? String == "search" else { return }
+              action["type"] as? String == "search" else { return nil }
         let queries = (action["queries"] as? [String] ?? []).filter { !$0.isEmpty }
-        guard let query = (action["query"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? queries.first else { return }
+        guard let query = (action["query"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? queries.first else { return nil }
         let result: String
         if item["status"] as? String == "failed" {
             result = "Error: search failed"
@@ -234,6 +237,24 @@ final class WebSearchStatsStore {
             result = "Results are cited in the reply"
         }
         record(query: query, backend: .openAI, result: result, isFinal: true)
+        return history.first?.id
+    }
+
+    /// Give OpenAI hosted searches their links: the reply's url_citation
+    /// annotations, rendered in the same numbered format as the other
+    /// backends. Any "Also searched:" note is kept after the list.
+    func attachOpenAICitations(_ citations: [(title: String, url: String)], to ids: [UUID]) {
+        guard !citations.isEmpty else { return }
+        let list = citations.enumerated().map { i, c in "\(i + 1). \(c.title)\n   \(c.url)" }
+            .joined(separator: "\n\n")
+        var changed = false
+        for i in history.indices where ids.contains(history[i].id) && history[i].success {
+            let old = history[i].resultPreview
+            let note = old.hasPrefix("Also searched:") ? "\n\n" + old : ""
+            history[i].resultPreview = String((list + note).prefix(Self.previewLength))
+            changed = true
+        }
+        if changed { save() }
     }
 
     // MARK: - Persistence

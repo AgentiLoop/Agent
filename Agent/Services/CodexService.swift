@@ -474,6 +474,9 @@ final class CodexService {
         // Last reasoning part streamed, and whether it still needs a trailing break.
         var reasoningKey = ""
         var reasoningOpen = false
+        // Hosted web searches recorded during this response (their links
+        // arrive later, as url_citation annotations on the reply).
+        var openAISearchIDs: [UUID] = []
         var stopReason = "end_turn"
         var inputTokens = 0
         var outputTokens = 0
@@ -561,13 +564,25 @@ final class CodexService {
             case "response.output_item.done":
                 // The finished web_search_call item carries the query — record
                 // it so hosted searches show up in the Web Search stats.
-                guard let item = obj["item"] as? [String: Any],
-                      item["type"] as? String == "web_search_call",
-                      let itemData = try? JSONSerialization.data(withJSONObject: item) else { continue }
-                await MainActor.run {
-                    guard let item = (try? JSONSerialization.jsonObject(with: itemData)) as? [String: Any] else { return }
-                    WebSearchStatsStore.shared.recordOpenAISearch(item: item)
+                guard let item = obj["item"] as? [String: Any] else { continue }
+                if item["type"] as? String == "message" {
+                    // The reply's url_citation annotations are the search's
+                    // links — attach them to this response's searches.
+                    let citations = Self.urlCitations(in: item)
+                    guard !citations.isEmpty, !openAISearchIDs.isEmpty else { continue }
+                    let ids = openAISearchIDs
+                    await MainActor.run {
+                        WebSearchStatsStore.shared.attachOpenAICitations(citations, to: ids)
+                    }
+                    continue
                 }
+                guard item["type"] as? String == "web_search_call",
+                      let itemData = try? JSONSerialization.data(withJSONObject: item) else { continue }
+                let id = await MainActor.run { () -> UUID? in
+                    guard let item = (try? JSONSerialization.jsonObject(with: itemData)) as? [String: Any] else { return nil }
+                    return WebSearchStatsStore.shared.recordOpenAISearch(item: item)
+                }
+                if let id { openAISearchIDs.append(id) }
 
             case "response.completed":
                 stopReason = "end_turn"
@@ -623,5 +638,22 @@ final class CodexService {
             stopReason = "tool_use"
         }
         return (content, stopReason, inputTokens, outputTokens)
+    }
+
+    /// Unique `url_citation` annotations (title + url) on a finished
+    /// Responses `message` item — the links behind a hosted web search.
+    nonisolated static func urlCitations(in item: [String: Any]) -> [(title: String, url: String)] {
+        var seen = Set<String>()
+        var out: [(title: String, url: String)] = []
+        for part in item["content"] as? [[String: Any]] ?? [] {
+            for ann in part["annotations"] as? [[String: Any]] ?? [] {
+                guard ann["type"] as? String == "url_citation",
+                      let url = ann["url"] as? String, !url.isEmpty,
+                      seen.insert(url).inserted else { continue }
+                let title = (ann["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url
+                out.append((title, url))
+            }
+        }
+        return out
     }
 }
