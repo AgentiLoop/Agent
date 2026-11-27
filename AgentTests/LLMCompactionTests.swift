@@ -452,6 +452,65 @@ struct LLMCompactionTests {
         #expect(serialized(messages) == before)
     }
 
+    @Test("cancelled summary is discarded even when the provider returns text")
+    func cancelledSummaryIsNoOp() async {
+        let task = Task { @MainActor in
+            var messages = sample(rounds: 8)
+            let before = serialized(messages)
+            var calls = 0
+            let ok = await AgentViewModel.compactWithLLM(
+                &messages, keepRecent: 4, summarizer: { _ in
+                    calls += 1
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    return "must not replace the transcript"
+                })
+            #expect(!ok)
+            #expect(calls == 1)
+            #expect(serialized(messages) == before)
+        }
+        await task.value
+    }
+
+    @Test("small summary budget forces multiple excerpt passes without dropping tool pairs")
+    func smallSummaryBudget() async {
+        var messages = heavySample(rounds: 8)
+        var calls = 0
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, requestTokenBudget: 2_000,
+            summarizer: { request in
+                calls += 1
+                let tokens = AgentViewModel.estimateTokens(messages: request)
+                #expect(tokens + tokens / 4 <= 2_000)
+                #expect(request.count == 18)
+                for i in 0..<8 {
+                    let use = (request[1 + i * 2]["content"] as? [[String: Any]])?.first
+                    let result = (request[2 + i * 2]["content"] as? [[String: Any]])?.first
+                    #expect(use?["id"] as? String == "heavy_\(i)")
+                    #expect(result?["tool_use_id"] as? String == "heavy_\(i)")
+                    let text = result?["content"] as? String ?? ""
+                    #expect(text.hasPrefix(String(repeating: "x", count: 256)))
+                    #expect(text.hasSuffix(String(repeating: "x", count: 256)))
+                    #expect(text.contains("40000 original chars"))
+                }
+                return "summary"
+            })
+        #expect(ok)
+        #expect(calls == 1)
+    }
+
+    @Test("failed reduced request leaves even large tool results intact and does not retry")
+    func reducedRequestFailureIsNoOp() async {
+        var messages = heavySample(rounds: 8)
+        let before = serialized(messages)
+        var calls = 0
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, requestTokenBudget: 32_000,
+            summarizer: { _ in calls += 1; return nil })
+        #expect(!ok)
+        #expect(calls == 1)
+        #expect(serialized(messages) == before)
+    }
+
     @Test("microcompact with a token budget clears kept results that don't fit, newest first, keeping at least one")
     func microcompactTokenBudget() {
         var messages = heavySample(rounds: 4) // 4 results × ~10K tokens
