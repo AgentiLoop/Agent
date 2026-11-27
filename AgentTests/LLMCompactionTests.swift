@@ -93,8 +93,8 @@ struct LLMCompactionTests {
             return nil
         })
         #expect(!ok)
-        // One full attempt + one shorter retry, then give up
-        #expect(calls == 2)
+        // A failure may be auth, timeout or transport, not just an oversized request.
+        #expect(calls == 1)
         let after = (try? JSONSerialization.data(withJSONObject: messages, options: [.sortedKeys])) ?? Data()
         #expect(before == after)
     }
@@ -377,25 +377,79 @@ struct LLMCompactionTests {
         }
     }
 
-    @Test("LLM summary request is capped to the threshold by omitting the oldest middle messages")
+    @Test("summary request reduces bulky output without dropping turns or mutating the kept tail")
     func summaryRequestIsCapped() async {
-        var messages = heavySample(rounds: 8) // ~80K tokens; 131K window → 65,536 threshold
+        var messages = heavySample(rounds: 8)
+        messages.insert(["role": "user", "content": "Previous summary: preserve /tmp/important.swift and do not deploy."], at: 1)
+        let original = messages
         var request: [[String: Any]] = []
         let ok = await AgentViewModel.compactWithLLM(
             &messages, keepRecent: 10, tailTokenBudget: 32_768, requestTokenBudget: 65_536,
             summarizer: { request = $0; return "summary" })
         #expect(ok)
         let est = AgentViewModel.estimateTokens(messages: request)
-        #expect(est + est / 4 <= 65_536)
-        #expect((request[1]["content"] as? String ?? "").contains("earlier messages omitted from this summary request"))
+        #expect(est + est / 4 <= 32_000)
+        #expect(request.count == original.count + 1)
+        #expect(request[1]["content"] as? String == original[1]["content"] as? String)
         #expect((request.last?["content"] as? String) == AgentViewModel.compactSummaryPrompt)
+        let excerpt = (request[3]["content"] as? [[String: Any]])?.first?["content"] as? String ?? ""
+        #expect(excerpt.contains("excerpted for summarization"))
+        #expect(excerpt.contains("heavy_0"))
+        #expect(excerpt.count < 40_000)
+        #expect(serialized(Array(messages.suffix(2))) == serialized(Array(original.suffix(2))))
 
-        // Without a budget the request is the full transcript, as before.
-        var uncapped = heavySample(rounds: 8)
-        var seen = 0
+        // Small requests are unchanged, retaining their cacheable prefix.
+        var small = sample(rounds: 8)
+        let smallOriginal = small
         _ = await AgentViewModel.compactWithLLM(
-            &uncapped, keepRecent: 10, tailTokenBudget: 32_768, summarizer: { seen = $0.count; return "summary" })
-        #expect(seen == 18)
+            &small, keepRecent: 4, requestTokenBudget: 32_000, summarizer: {
+                #expect(serialized(Array($0.dropLast())) == serialized(smallOriginal))
+                return "summary"
+            })
+    }
+
+    @Test("oversized instructions are not silently omitted to fit the summary request")
+    func oversizedInstructionsSkipSummary() async {
+        var messages = sample(rounds: 8)
+        messages.insert(["role": "user", "content": String(repeating: "important constraint ", count: 10_000)], at: 1)
+        let before = serialized(messages)
+        var calls = 0
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, requestTokenBudget: 32_000,
+            summarizer: { _ in calls += 1; return "summary" })
+        #expect(!ok)
+        #expect(calls == 0)
+        #expect(serialized(messages) == before)
+    }
+
+    @Test("summary reduction preserves protected results and error output")
+    func summaryProtectsImportantResults() async {
+        var messages = heavySample(rounds: 8)
+        messages.insert(["role": "assistant", "content": [["type": "tool_use", "id": "protected", "name": "ask_user", "input": [:]]]], at: 1)
+        let answer = String(repeating: "User constraint. ", count: 100)
+        messages.insert(["role": "user", "content": [["type": "tool_result", "tool_use_id": "protected", "content": answer]]], at: 2)
+        var errorBlocks = messages[4]["content"] as! [[String: Any]]
+        errorBlocks[0]["is_error"] = true
+        messages[4]["content"] = errorBlocks
+        let expectedError = serialized([messages[4]])
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, requestTokenBudget: 32_000,
+            summarizer: { request in
+                #expect((request[2]["content"] as? [[String: Any]])?.first?["content"] as? String == answer)
+                #expect(serialized([request[4]]) == expectedError)
+                return "summary"
+            })
+        #expect(ok)
+    }
+
+    @Test("whitespace-only summaries leave the transcript untouched")
+    func blankSummaryIsNoOp() async {
+        var messages = sample(rounds: 8)
+        let before = serialized(messages)
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, summarizer: { _ in " \n " })
+        #expect(!ok)
+        #expect(serialized(messages) == before)
     }
 
     @Test("microcompact with a token budget clears kept results that don't fit, newest first, keeping at least one")
