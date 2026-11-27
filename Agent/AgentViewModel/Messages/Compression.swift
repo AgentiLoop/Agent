@@ -227,30 +227,24 @@ extension AgentViewModel {
     /// Returns nil on any failure so the caller falls back to pruning.
     typealias CompactSummarizer = @MainActor ([[String: Any]]) async -> String?
 
-    /// The 9-section summary request appended as the final user message.
-    /// Appending (not replacing) keeps the request prefix identical to the
-    /// task's own requests, so the provider's prompt cache serves the whole
-    /// transcript and the summary costs roughly its output tokens only.
+    /// The summary request carries prior summaries forward with newer turns.
     static let compactSummaryPrompt = """
-        Your task is to create a detailed summary of the conversation so far, \
-        paying close attention to the user's explicit requests and your previous actions. \
-        This summary will REPLACE the conversation history; you will continue the task from it, \
-        so it must capture everything needed to continue without re-doing work.
-
-        Do NOT call any tools. Reply with plain text only, using exactly these sections:
-
-        1. Primary Request and Intent: all of the user's explicit requests and intents, in detail.
-        2. Key Technical Concepts: important technologies, frameworks, patterns and constraints discussed.
-        3. Files and Code Sections: every file examined, modified or created, with full paths. \
-        Include the relevant code snippets for anything you edited and why the file matters.
-        4. Errors and Fixes: every error you hit and how you fixed it, plus any user feedback on how to do things differently.
-        5. Problem Solving: problems solved and any ongoing troubleshooting.
-        6. All User Messages: list ALL user messages that are not tool results, verbatim where short.
-        7. Pending Tasks: work you have explicitly been asked to do that is not finished.
-        8. Current Work: precisely what was being worked on immediately before this summary, \
-        including file names, line numbers and code snippets.
-        9. Next Step: the single next action, directly in line with the user's most recent request. \
-        If the task was already finished, say so.
+        Create a concise continuation summary that will REPLACE the conversation history.
+        Do NOT call tools. Reply in plain text, aiming for at most 1,200 words.
+        Merge prior summaries with newer messages without repeating boilerplate.
+        Preserve every distinct user request, correction and constraint, pending work,
+        decisions, exact file paths, important errors, verification results and tool-result
+        recovery IDs. Tool-output excerpts are incomplete: never invent omitted content.
+        Use these sections, keeping code snippets only when essential to the next step:
+        1. Primary Request and Intent
+        2. Key Technical Concepts and Constraints
+        3. Files and Changes
+        4. Errors and Fixes
+        5. Problem Solving
+        6. User Requirements and Corrections
+        7. Pending Tasks
+        8. Current Work and Verification Status
+        9. Next Step: one action aligned with the latest request, or say the task is finished.
         """
 
     /// Trailing messages every compaction tier keeps verbatim: `keepRecent`,
@@ -287,58 +281,66 @@ extension AgentViewModel {
         // A tail shrunk to fit the budget means the middle is heavy even when short.
         guard middleCount >= (tailCount < keepRecent ? 1 : 4) else { return false }
 
-        // Request = transcript minus images (huge, and they don't summarize)
-        // + one summary-request user message, with the oldest `dropCount`
-        // middle messages replaced by a note. Dropped messages are spilled
-        // below like the rest of the middle. No transcript mutation yet.
-        let source = messages
-        func summaryRequest(dropping dropCount: Int) -> [[String: Any]] {
-            var request = [source[0]]
-            var rest = Array(source.dropFirst(1 + dropCount))
-            if dropCount > 0 {
-                request.append(["role": "user", "content": "[\(dropCount) earlier messages omitted from this summary request]"])
-                request.append(["role": "assistant", "content": "Understood."])
-                demoteOrphanToolResults(&rest)
+        // Preserve user instructions, previous summaries and tool-call inputs.
+        // Reduce only bulky tool output, on a copy, before considering a request.
+        var request = messages
+        stripOldImages(&request, keepRecentCount: 0)
+        request.append(["role": "user", "content": compactSummaryPrompt])
+        let fullRequestTokens = estimateTokens(messages: request)
+        let budget = requestTokenBudget.map { min($0, 32_000) }
+        if let budget {
+            let toolUses = toolUseIndex(messages)
+            for limit in [8_000, 2_000, 512] {
+                let tokens = estimateTokens(messages: request)
+                if tokens + tokens / 4 <= budget { break }
+                for i in request.indices {
+                    guard var blocks = request[i]["content"] as? [[String: Any]] else { continue }
+                    for j in blocks.indices where blocks[j]["type"] as? String == "tool_result" {
+                        if blocks[j]["is_error"] as? Bool == true { continue }
+                        let id = blocks[j]["tool_use_id"] as? String
+                        if let id, let name = toolUses[id]?["name"] as? String,
+                           microcompactProtectedTools.contains(name) { continue }
+                        // Match by ID: stripping images can shift block positions.
+                        guard let id, !id.isEmpty,
+                              let original = messages[i]["content"] as? [[String: Any]],
+                              let result = original.first(where: { $0["tool_use_id"] as? String == id }) else { continue }
+                        let text: String
+                        if let value = result["content"] as? String {
+                            text = value
+                        } else if let nested = result["content"] as? [[String: Any]] {
+                            text = nested.compactMap { $0["text"] as? String }.joined(separator: "\n")
+                        } else { continue }
+                        guard text.count > limit else { continue }
+                        ToolResultCache.spill(toolUseID: id, content: text, toolUse: toolUses[id])
+                        let recovery = " Full output: restore_tool_result(tool_use_id:\"\(id)\")."
+                        blocks[j]["content"] = String(text.prefix(limit / 2))
+                            + "\n[… tool output excerpted for summarization; \(text.count) original chars.\(recovery)]\n"
+                            + String(text.suffix(limit / 2))
+                    }
+                    request[i]["content"] = blocks
+                }
             }
-            request.append(contentsOf: rest)
-            stripOldImages(&request, keepRecentCount: 0)
-            request.append(["role": "user", "content": compactSummaryPrompt])
-            return request
+            let tokens = estimateTokens(messages: request)
+            guard tokens + tokens / 4 <= budget else {
+                log?("⚠️ Summary input exceeds \(budget) tokens after tool-output reduction — falling back to prune without dropping instructions from the summary request")
+                return false
+            }
         }
 
-        // The request carries the whole transcript plus the prompt, so uncapped
-        // it is always larger than what triggered compaction. With a budget,
-        // drop the oldest middle messages until the (inflated, like
-        // measuredTokens) estimate fits.
-        var request = summaryRequest(dropping: 0)
-        var dropCount = 0
-        if let requestTokenBudget {
-            var tokens = estimateTokens(messages: request)
-            while dropCount < middleCount - 1, tokens + tokens / 4 > requestTokenBudget {
-                tokens -= estimateTokens(messages: [request[1 + dropCount]])
-                dropCount += 1
-            }
-            if dropCount > 0 { request = summaryRequest(dropping: dropCount) }
+        guard !Task.isCancelled else { return false }
+        let requestTokens = estimateTokens(messages: request)
+        log?("🗜️ Requesting LLM summary of \(messages.count) messages (~\(requestTokens) input tokens, reduced from ~\(fullRequestTokens))...")
+        let started = Date()
+        let result = await summarizer(request)
+        log?("🗜️ Summary request finished in \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
+        guard !Task.isCancelled else {
+            log?("⚠️ LLM compaction summary cancelled")
+            return false
         }
-
-        let omitted = dropCount > 0 ? ", oldest \(dropCount) omitted to fit the window" : ""
-        log?("🗜️ Requesting LLM summary of \(messages.count - dropCount) messages\(omitted) (large models may take a while)...")
-        var summary = await summarizer(request)
-        let remaining = middleCount - dropCount
-        if summary == nil, !Task.isCancelled, remaining >= 2 {
-            // The summary request may still be too long for the provider (the
-            // estimate is chars/4, or no budget was given). Retry once without
-            // the older half of what's left of the middle.
-            dropCount += remaining / 2
-            log?("🗜️ Summary request too long — retrying with the oldest \(dropCount) messages omitted")
-            summary = await summarizer(summaryRequest(dropping: dropCount))
-        }
-        guard let summary, !summary.isEmpty else {
-            if Task.isCancelled {
-                log?("⚠️ LLM compaction summary cancelled")
-            } else {
-                log?("⚠️ LLM compaction summary failed — falling back to prune")
-            }
+        guard let summary = result?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty else {
+            // Nil can mean auth, timeout or transport failure, not just overflow.
+            // Do not repeat an expensive request while discarding more history.
+            log?("⚠️ LLM compaction summary failed — falling back to prune")
             return false
         }
 
