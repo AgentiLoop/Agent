@@ -305,7 +305,11 @@ final class CodexService {
         ]
         if maxTokens > 0 { body["max_output_tokens"] = maxTokens }
         let tools = Self.buildTools(toolDefs)
-        if !tools.isEmpty { body["tools"] = tools }
+        if !tools.isEmpty {
+            body["tools"] = tools
+            // Each hosted web_search_call then carries its own result URLs.
+            body["include"] = ["web_search_call.action.sources"]
+        }
         let bodyData = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         let urlWithVersion = URL(
             string: Self.endpointURL.absoluteString + "?client_version=\(Self.clientVersion)"

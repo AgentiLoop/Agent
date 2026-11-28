@@ -218,26 +218,37 @@ final class WebSearchStatsStore {
 
     /// Record OpenAI's hosted web search from a finished `web_search_call`
     /// output item (Responses API). Only `search` actions are recorded — page
-    /// opens and in-page finds are not searches. The item carries the queries
-    /// but no result list; results are cited in the model's reply and
-    /// attached afterwards by `attachOpenAICitations`. Returns the history
-    /// entry's id.
+    /// opens and in-page finds are not searches. With
+    /// `include: ["web_search_call.action.sources"]` the item lists its result
+    /// URLs, shown in the same numbered format as the other backends. Without
+    /// sources, the links are the reply's citations, attached afterwards by
+    /// `attachOpenAICitations` — the returned id is that entry's, and is nil
+    /// when the search already has its links.
     @discardableResult
     func recordOpenAISearch(item: [String: Any]) -> UUID? {
         guard let action = item["action"] as? [String: Any],
               action["type"] as? String == "search" else { return nil }
         let queries = (action["queries"] as? [String] ?? []).filter { !$0.isEmpty }
         guard let query = (action["query"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? queries.first else { return nil }
+        let failed = item["status"] as? String == "failed"
+        let also = queries.count > 1 ? "Also searched: " + queries.filter { $0 != query }.joined(separator: "; ") : ""
+        var seen = Set<String>()
+        let sources: [(title: String, url: String)] = (action["sources"] as? [[String: Any]] ?? []).compactMap { s in
+            guard let url = s["url"] as? String, !url.isEmpty, seen.insert(url).inserted else { return nil }
+            return ((s["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url, url)
+        }
         let result: String
-        if item["status"] as? String == "failed" {
+        if failed {
             result = "Error: search failed"
-        } else if queries.count > 1 {
-            result = "Also searched: " + queries.filter { $0 != query }.joined(separator: "; ")
+        } else if !sources.isEmpty {
+            result = Self.numberedLinks(sources) + (also.isEmpty ? "" : "\n\n" + also)
+        } else if !also.isEmpty {
+            result = also
         } else {
             result = "Results are cited in the reply"
         }
         record(query: query, backend: .openAI, result: result, isFinal: true)
-        return history.first?.id
+        return failed || !sources.isEmpty ? nil : history.first?.id
     }
 
     /// Give OpenAI hosted searches their links: the reply's url_citation
@@ -245,8 +256,7 @@ final class WebSearchStatsStore {
     /// backends. Any "Also searched:" note is kept after the list.
     func attachOpenAICitations(_ citations: [(title: String, url: String)], to ids: [UUID]) {
         guard !citations.isEmpty else { return }
-        let list = citations.enumerated().map { i, c in "\(i + 1). \(c.title)\n   \(c.url)" }
-            .joined(separator: "\n\n")
+        let list = Self.numberedLinks(citations)
         var changed = false
         for i in history.indices where ids.contains(history[i].id) && history[i].success {
             let old = history[i].resultPreview
@@ -255,6 +265,12 @@ final class WebSearchStatsStore {
             changed = true
         }
         if changed { save() }
+    }
+
+    /// "1. Title\n   url" list, the format the other backends' results use.
+    static func numberedLinks(_ links: [(title: String, url: String)]) -> String {
+        links.enumerated().map { i, c in "\(i + 1). \(c.title)\n   \(c.url)" }
+            .joined(separator: "\n\n")
     }
 
     // MARK: - Persistence
