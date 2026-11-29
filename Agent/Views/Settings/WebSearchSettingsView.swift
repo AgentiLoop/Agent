@@ -260,7 +260,7 @@ struct WebSearchSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-        } else {
+        } else if !record.resultPreview.isEmpty {
             Text(Self.flattened(record.resultPreview))
                 .font(.caption2)
                 .foregroundStyle(captionStyle)

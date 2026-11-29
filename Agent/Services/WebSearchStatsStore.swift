@@ -242,10 +242,9 @@ final class WebSearchStatsStore {
             result = "Error: search failed"
         } else if !sources.isEmpty {
             result = Self.numberedLinks(sources) + (also.isEmpty ? "" : "\n\n" + also)
-        } else if !also.isEmpty {
-            result = also
         } else {
-            result = "Results are cited in the reply"
+            // No links yet — the reply's citations fill them in, if any.
+            result = also
         }
         record(query: query, backend: .openAI, result: result, isFinal: true)
         return failed || !sources.isEmpty ? nil : history.first?.id
@@ -320,7 +319,8 @@ final class WebSearchStatsStore {
         backendStats = payload.backendStats
         lastBackend = payload.lastBackend
         lastSearchDate = payload.lastSearchDate
-        history = payload.history
+        // Drop old link-less OpenAI placeholders; they say nothing.
+        history = payload.history.filter { $0.resultPreview != "Results are cited in the reply" }
         totalSearches = payload.totalSearches
     }
 }
