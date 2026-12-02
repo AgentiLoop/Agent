@@ -287,7 +287,7 @@ extension AgentViewModel {
         stripOldImages(&request, keepRecentCount: 0)
         request.append(["role": "user", "content": compactSummaryPrompt])
         let fullRequestTokens = estimateTokens(messages: request)
-        let budget = requestTokenBudget.map { min($0, 32_000) }
+        let budget = requestTokenBudget
         if let budget {
             let toolUses = toolUseIndex(messages)
             for limit in [8_000, 2_000, 512] {
