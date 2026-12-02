@@ -25,6 +25,164 @@ struct LLMCompactionTests {
         }
         return messages
     }
+    // Synthetic regression fixture, not a recording of the reported session.
+    private func replayRound(cycle: Int) -> [[String: Any]] {
+        var messages: [[String: Any]] = []
+        for i in 0..<24 {
+            let id = "replay_\(cycle)_\(i)"
+            messages.append(["role": "assistant", "content": [
+                ["type": "tool_use", "id": id, "name": "read_file", "input": ["path": "/tmp/\(id).swift"]]
+            ]])
+            messages.append(["role": "user", "content": [
+                ["type": "tool_result", "tool_use_id": id,
+                 "content": String(repeating: "source line \(i)\n", count: 1_200)]
+            ]])
+        }
+        messages.append(["role": "assistant", "content": "Waiting for the next instruction."])
+        messages.append(["role": "user", "content": "Correction \(cycle): tests only; do not deploy. Pending: verify cycle \(cycle)."])
+        return messages
+    }
+
+    private func expectPairedTools(_ messages: [[String: Any]]) {
+        var pending = Set<String>()
+        var seen = Set<String>()
+        for message in messages {
+            let blocks = message["content"] as? [[String: Any]] ?? []
+            for block in blocks {
+                if block["type"] as? String == "tool_use", let id = block["id"] as? String {
+                    #expect(message["role"] as? String == "assistant")
+                    #expect(seen.insert(id).inserted)
+                    #expect(pending.insert(id).inserted)
+                } else if block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String {
+                    #expect(message["role"] as? String == "user")
+                    #expect(pending.remove(id) != nil)
+                }
+            }
+        }
+        #expect(pending.isEmpty)
+    }
+
+    @Test("synthetic 128K replay survives three compaction cycles without falling back to prune")
+    func repeatedCompactionReplay() async {
+        var messages: [[String: Any]] = [["role": "user", "content": "Review compaction; change tests only."]]
+        // Non-tool instructions alone exceed the former 32K summary ceiling.
+        for _ in 0..<2 {
+            messages.append(["role": "assistant", "content": "Constraints recorded."])
+            messages.append(["role": "user", "content": String(repeating: "Preserve user constraints. ", count: 2_800)])
+        }
+        var state = CompactionState(contextWindow: 256_000)
+        var priorSummary = ""
+        for cycle in 0..<3 {
+            messages.append(contentsOf: replayRound(cycle: cycle))
+            let first = serialized([messages[0]])
+            let tail = serialized(Array(messages.suffix(2)))
+            let correction = "Correction \(cycle): tests only; do not deploy."
+            let pending = "Pending: verify cycle \(cycle)."
+            let summary = "Review compaction; change tests only. \(correction) \(pending) Recovery: replay_\(cycle)_0"
+            var calls = 0
+            var logs: [String] = []
+            // Match the reported trigger without depending on an on-device tokenizer.
+            state.recordUsage(inputTokens: 129_319, messageCount: messages.count)
+            let ok = await AgentViewModel.tieredCompact(
+                &messages, state: &state, summarizer: { request in
+                    calls += 1
+                    let text = String(decoding: serialized(request), as: UTF8.self)
+                    #expect(text.contains(correction))
+                    #expect(text.contains(pending))
+                    if !priorSummary.isEmpty { #expect(text.contains(priorSummary)) }
+                    let tokens = AgentViewModel.estimateTokens(messages: request)
+                    #expect(tokens + tokens / 4 <= 128_000)
+                    if cycle == 0 {
+                        #expect(tokens > 32_000)
+                        #expect(text.contains("excerpted for summarization"))
+                        #expect(text.contains("restore_tool_result"))
+                        #expect(text.contains("replay_0_0"))
+                    }
+                    expectPairedTools(request)
+                    return summary
+                }, log: { logs.append($0) })
+            #expect(ok)
+            #expect(calls == 1)
+            #expect(serialized([messages[0]]) == first)
+            #expect(serialized(Array(messages.suffix(2))) == tail)
+            #expect((messages[1]["content"] as? String ?? "").contains(summary))
+            #expect(!logs.contains { $0.contains("Pruned context") || $0.contains("falling back") })
+            #expect(state.lastReportedInputTokens == 0)
+            #expect(state.consecutiveFailures == 0)
+            expectPairedTools(messages)
+            priorSummary = summary
+        }
+    }
+
+    @Test("synthetic replay logs fallback and preserves the latest correction when the summarizer fails")
+    func replaySummaryFailure() async {
+        await withAppleCompression(false) {
+            var messages: [[String: Any]] = [["role": "user", "content": "Review compaction; change tests only."]]
+            messages.append(contentsOf: replayRound(cycle: 0))
+            let first = serialized([messages[0]])
+            let tail = serialized(Array(messages.suffix(2)))
+            var state = CompactionState(contextWindow: 256_000)
+            state.recordUsage(inputTokens: 129_319, messageCount: messages.count)
+            var calls = 0
+            var logs: [String] = []
+            let ok = await AgentViewModel.tieredCompact(
+                &messages, state: &state, summarizer: { _ in calls += 1; return nil },
+                log: { logs.append($0) })
+            #expect(ok)
+            #expect(calls == 1)
+            #expect(logs.contains { $0.contains("LLM compaction summary failed") })
+            #expect(logs.contains { $0.contains("Pruned context") })
+            #expect(serialized([messages[0]]) == first)
+            #expect(serialized(Array(messages.suffix(2))) == tail)
+            expectPairedTools(messages)
+        }
+    }
+
+    @Test("synthetic replay cancellation exits the ladder without pruning or replacing messages")
+    func replayCancellation() async {
+        let task = Task { @MainActor in
+            var messages: [[String: Any]] = [["role": "user", "content": "Review compaction; change tests only."]]
+            messages.append(contentsOf: replayRound(cycle: 0))
+            let before = serialized(messages)
+            var state = CompactionState(contextWindow: 256_000)
+            state.recordUsage(inputTokens: 129_319, messageCount: messages.count)
+            var calls = 0
+            var logs: [String] = []
+            let ok = await AgentViewModel.tieredCompact(
+                &messages, state: &state, summarizer: { _ in
+                    calls += 1
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    return "Discard this cancelled summary."
+                }, log: { logs.append($0) })
+            #expect(!ok)
+            #expect(calls == 1)
+            #expect(serialized(messages) == before)
+            #expect(logs.contains { $0.contains("summary cancelled") })
+            #expect(!logs.contains { $0.contains("Pruned context") || $0.contains("Apple AI compaction") })
+        }
+        await task.value
+    }
+
+    @Test("summary request budget boundary includes the summary prompt and estimate margin", arguments: [-1, 0, 1])
+    func summaryBudgetBoundary(delta: Int) async {
+        var messages = sample(rounds: 8)
+        let before = serialized(messages)
+        var request = messages
+        request.append(["role": "user", "content": AgentViewModel.compactSummaryPrompt])
+        let tokens = AgentViewModel.estimateTokens(messages: request)
+        let budget = tokens + tokens / 4 + delta
+        var calls = 0
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, requestTokenBudget: budget, summarizer: { _ in
+                calls += 1
+                return "Boundary summary."
+            })
+        #expect(ok == (delta >= 0))
+        #expect(calls == (delta >= 0 ? 1 : 0))
+        if delta < 0 { #expect(serialized(messages) == before) }
+    }
+
+
 
     @Test("threshold is a percentage of the window (compactionFraction), floored so output still fits")
     func thresholdFormula() {
@@ -153,7 +311,7 @@ struct LLMCompactionTests {
     }
 
     @Test("7.4: postCompactReattachment carries open goal + edited file head and resets read-dedup")
-    func reattachmentAfterCompaction() {
+    func reattachmentAfterCompaction() async {
         let vm = AgentViewModel()
         let savedFolder = vm.projectFolder
         let tmpDir = NSTemporaryDirectory() + "reattach-\(UUID().uuidString)"
@@ -174,6 +332,12 @@ struct LLMCompactionTests {
         FileBackupService.shared.clearTaskSnapshots()
         #expect(vm.postCompactReattachment(tabID: tab) == nil)
 
+        var replay = sample(rounds: 20)
+        var state = CompactionState(contextWindow: 40_000)
+        let compacted = await AgentViewModel.tieredCompact(
+            &replay, state: &state, summarizer: { _ in "Pending: tests pass." }, force: true)
+        #expect(compacted)
+
         _ = GoalStateStore.shared.set(goal: "ship it", criteria: ["tests pass", "commit made"])
         _ = GoalStateStore.shared.setCriterion(text: "commit made", done: true, evidence: "abc123")
         FileBackupService.shared.snapshot(filePath: path, tabID: tab)
@@ -182,6 +346,10 @@ struct LLMCompactionTests {
         #expect(AgentViewModel.dedupRead(tabID: tab, expandedPath: path, offset: nil, limit: nil) != nil)
 
         let block = vm.postCompactReattachment(tabID: tab) ?? ""
+        AgentViewModel.appendUserText(block, to: &replay)
+        let restored = (replay.last?["content"] as? [[String: Any]])?.last?["text"] as? String
+        #expect(restored == block)
+        expectPairedTools(replay)
         #expect(block.hasPrefix("[Context restored after compaction]"))
         #expect(block.contains("OPEN GOAL — ship it"))
         #expect(block.contains("- tests pass"))
