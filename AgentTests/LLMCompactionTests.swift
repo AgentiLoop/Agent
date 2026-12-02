@@ -408,6 +408,33 @@ struct LLMCompactionTests {
             })
     }
 
+summary requests above 32K use the supplied budget without dropping instructions or tool inputs", arguments: [65_536, 128_000])
+    func summaryUsesSuppliedBudget(budget: Int) async {
+        var messages = sample(rounds: 8)
+        messages.insert(["role": "user", "content": String(repeating: "important constraint ", count: 6_000)], at: 1)
+        var blocks = messages[2]["content"] as! [[String: Any]]
+        blocks[0]["input"] = ["path": "/tmp/large.swift", "content": String(repeating: "let value = 1\n", count: 4_000)]
+        messages[2]["content"] = blocks
+        let original = messages
+        var calls = 0
+        let ok = await AgentViewModel.compactWithLLM(
+            &messages, keepRecent: 4, requestTokenBudget: budget,
+            summarizer: { request in
+                calls += 1
+                let tokens = AgentViewModel.estimateTokens(messages: request)
+                #expect(tokens > 32_000)
+                #expect(tokens + tokens / 4 <= budget)
+                #expect(serialized(Array(request.dropLast())) == serialized(original))
+                #expect(request.last?["content"] as? String == AgentViewModel.compactSummaryPrompt)
+                return "summary preserving constraints and pending edits"
+            })
+        #expect(ok)
+        #expect(calls == 1)
+        #expect(serialized(Array(messages.suffix(2))) == serialized(Array(original.suffix(2))))
+    }
+
+    @Test("
+
     @Test("oversized instructions are not silently omitted to fit the summary request")
     func oversizedInstructionsSkipSummary() async {
         var messages = sample(rounds: 8)
