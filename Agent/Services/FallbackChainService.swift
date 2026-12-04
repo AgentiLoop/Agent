@@ -90,9 +90,10 @@ final class FallbackChainService {
     }
 
     /// Record a failure. Returns the next fallback entry if threshold reached, nil if no more fallbacks.
-    func recordFailure() -> FallbackEntry? {
+    /// `force` skips the threshold — used when the caller is about to give up on the current provider anyway.
+    func recordFailure(force: Bool = false) -> FallbackEntry? {
         consecutiveFailures += 1
-        guard enabled, consecutiveFailures >= Self.maxFailuresBeforeFallback else { return nil }
+        guard enabled, force || consecutiveFailures >= Self.maxFailuresBeforeFallback else { return nil }
 
         // Move to next in chain
         let nextIndex = currentIndex + 1

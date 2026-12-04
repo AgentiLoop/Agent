@@ -296,7 +296,7 @@ extension AgentViewModel {
                 || apiBody.contains("add your own key to accumulate")
             // Record every 429 with the fallback chain — it fires once its
             // own threshold is met (3 total failures across the task).
-            if let fallback = await tryFallbackChain(reason: "429 (\(timeoutRetryCount))") {
+            if let fallback = await tryFallbackChain(reason: "429 (\(timeoutRetryCount))", force: isFreeQuotaExhausted) {
                 timeoutRetryCount = 0
                 return fallback
             }
@@ -421,8 +421,8 @@ extension AgentViewModel {
 
     /// / Shared helper used by every error branch in handleTaskLoopError. Records / a failure with FallbackChainService
     /// and, if the threshold is reached and / a fallback entry is available, returns the .fallbackRequested outcome / for the caller to act on. Returns nil if no fallback should fire (chain / disabled, threshold not yet reached, or no more entries).
-    private func tryFallbackChain(reason: String) async -> TaskLoopErrorOutcome? {
-        guard let fallback = FallbackChainService.shared.recordFailure() else { return nil }
+    private func tryFallbackChain(reason: String, force: Bool = true) async -> TaskLoopErrorOutcome? {
+        guard let fallback = FallbackChainService.shared.recordFailure(force: force) else { return nil }
         appendLog("🔄 Fallback triggered (\(reason))")
         appendLog("🔄 Switching to fallback: \(fallback.displayName)")
         flushLog()
