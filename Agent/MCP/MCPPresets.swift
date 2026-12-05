@@ -103,6 +103,21 @@ enum MCPPresets {
             )
         },
         MCPPreset(
+            id: "logbrew",
+            menuLabel: "LogBrew — Errors, Logs, Traces & Analytics",
+            keywords: ["logbrew"],
+            secrets: [
+                MCPSecretField(
+                    target: .header("Authorization", prefix: "Bearer "),
+                    label: "LogBrew Project Read Key",
+                    help: "logbrew projects keys create <project-id> --kind read (reads 1 project, cannot change it)"
+                ),
+            ],
+            oauthURL: "https://logbrew.co/mcp"
+        ) {
+            MCPServerConfig(name: "LogBrew", url: "https://logbrew.co/mcp")
+        },
+        MCPPreset(
             id: "linear",
             menuLabel: "Linear — Issues, Projects & Cycles",
             keywords: ["linear"],
