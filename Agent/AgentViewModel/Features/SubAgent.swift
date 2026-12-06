@@ -105,7 +105,7 @@ extension AgentViewModel {
             return "Error: sub-agent limit reached (\(writeCapable ? "\(Self.maxSubAgents) write-capable" : "\(Self.maxTotalSubAgents) total")). Wait for a <task-notification>, then spawn again — or pass tools: \"Core,Work\" for a read-only agent."
         }
 
-        let agent = SubAgent(name: name, prompt: prompt, projectFolder: projectFolder)
+        let agent = SubAgent(name: name, prompt: prompt, projectFolder: taskProjectFolder)
         agent.toolGroups = toolGroups
         agent.maxIterations = maxIterations
         agent.modelOverride = model

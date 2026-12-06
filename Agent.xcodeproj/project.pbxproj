@@ -267,6 +267,7 @@
 		82BC600665F18A6238A79B59 /* WebSearchSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B74A1150D0566CBDF5CD31E /* WebSearchSettingsView.swift */; };
 		AC980D9D4292071FF1F97B65 /* WebSearchStatsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBD204017DE8382B6417B7 /* WebSearchStatsStore.swift */; };
 		17EE0F95381AB4E56BB4888A /* TaskBannerTabIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE602E5EB893662EE62ACD9 /* TaskBannerTabIsolationTests.swift */; };
+		7A1B0F95381AB4E56BB4D001 /* TabFolderIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B02E5EB893662EE62D002 /* TabFolderIsolationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -566,6 +567,7 @@
 		2B74A1150D0566CBDF5CD31E /* WebSearchSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebSearchSettingsView.swift"; sourceTree = "<group>"; };
 		0CBBD204017DE8382B6417B7 /* WebSearchStatsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebSearchStatsStore.swift"; sourceTree = "<group>"; };
 		1BE602E5EB893662EE62ACD9 /* TaskBannerTabIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaskBannerTabIsolationTests.swift"; sourceTree = "<group>"; };
+		7A1B02E5EB893662EE62D002 /* TabFolderIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabFolderIsolationTests.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -994,6 +996,7 @@
 				6F1EA9AEA14A0CC1B69CD575 /* AvatarControllerTests.swift */,
 				0927C13DA4204264570A050E /* TheRouterProviderTests.swift */,
 							1BE602E5EB893662EE62ACD9 /* TaskBannerTabIsolationTests.swift */,
+							7A1B02E5EB893662EE62D002 /* TabFolderIsolationTests.swift */,
 );
 			path = AgentTests;
 			sourceTree = "<group>";
@@ -1630,6 +1633,7 @@
 				AB112233445566778899030A /* CodeBlockHighlighterTests.swift in Sources */,
 				1EBCF4BDAECFE598FEC3B400 /* ActivityLogTabCacheTests.swift in Sources */,
 				17EE0F95381AB4E56BB4888A /* TaskBannerTabIsolationTests.swift in Sources */,
+				7A1B0F95381AB4E56BB4D001 /* TabFolderIsolationTests.swift in Sources */,
 				AB112233445566778899050A /* PackageAutoDiscoveryTests.swift in Sources */,
 				AB112233445566778899060A /* PackageGenerationTests.swift in Sources */,
 				AB112233445566778899070A /* ScriptServiceTests.swift in Sources */,

@@ -14,7 +14,10 @@ extension AgentViewModel {
     /// / Handles shell, AppleScript, osascript, and JXA tool calls. / Returns `nil` if the name is not a shell-group
     /// tool so the main / dispatcher can fall through to the next handler.
     func handleShellNativeTool(name: String, input: [String: Any]) async -> String? {
-        let pf = projectFolder
+        let pf = taskProjectFolder
+        // TCC stream callbacks fire outside this task (no task-local owner) and
+        // write to the main log — only the main task's own commands may stream there.
+        let streamsToMain = TabLogRouter.current == nil
         switch name {
         // Shell commands
         case "execute_agent_command", "run_shell_script":
@@ -28,6 +31,7 @@ extension AgentViewModel {
             flushLog()
             if Self.needsTCCPermissions(command) {
                 let result = await Self.executeTCCStreaming(command: command, workingDirectory: pf) { [weak self] chunk in
+                    guard streamsToMain else { return }
                     Task { @MainActor in self?.appendRawOutput(chunk) }
                 }
                 if result.status > 0 { appendLog("exit code: \(result.status)") }
@@ -67,6 +71,7 @@ extension AgentViewModel {
                 appendLog("🔧 $ (rerouted to in-process for TCC) \(Self.collapseHeredocs(command))")
                 flushLog()
                 let result = await Self.executeTCCStreaming(command: command, workingDirectory: pf) { [weak self] chunk in
+                    guard streamsToMain else { return }
                     Task { @MainActor in self?.appendRawOutput(chunk) }
                 }
                 if result.status > 0 { appendLog("exit code: \(result.status)") }

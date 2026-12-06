@@ -184,7 +184,7 @@ extension AgentViewModel {
         await HooksService.shared.runEventHooks(.taskStart, context: [
             "prompt": prompt,
             "tab": tab.displayTitle,
-            "projectFolder": projectFolder
+            "projectFolder": taskProjectFolder
         ])
 
         var commandsRun: [String] = []

@@ -14,7 +14,7 @@ extension AgentViewModel {
     /// / Handles write_text, transform_text, send_message, fix_text, plan_mode, / and project_folder tool calls.
     /// Returns `nil` if the name is not a / conversation-group tool.
     func handleConversationNativeTool(name: String, input: [String: Any]) async -> String? {
-        let pf = projectFolder
+        let pf = taskProjectFolder
         switch name {
         // MARK: - Conversation Tools
 
@@ -417,11 +417,11 @@ extension AgentViewModel {
         case "plan_mode":
             let action: String = input["action"] as? String ?? "read"
             return Self.handlePlanMode(action: action, input: input, projectFolder: pf, tabName: "main")
-        // project_folder — route to the active tab if one is selected so
-        // per-tab folders stay independent. `selectedTab` is nil only on the
-        // main (no-tab) view, in which case viewModel.projectFolder is used.
+        // project_folder — route to the tab whose task issued the call
+        // (TabLogRouter), never the tab the user happens to be viewing. nil =
+        // the main task, which changes viewModel.projectFolder.
         case "project_folder":
-            return handleProjectFolder(tab: selectedTab, input: input)
+            return handleProjectFolder(tab: TabLogRouter.current, input: input)
         default:
             return nil
         }

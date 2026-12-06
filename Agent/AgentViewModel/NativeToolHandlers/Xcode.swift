@@ -18,12 +18,15 @@ extension AgentViewModel {
         // MARK: - Xcode Tools
         case "xcode_build":
             let projectPath = input["project_path"] as? String ?? ""
+            // Folder of the task that issued the build — a tab's build must
+            // checkpoint the tab's folder, never the main tab's.
+            let buildFolder = taskProjectFolder
             // Background mode: spawn a fresh script tab and run xcodebuild there in a detached Task. The calling LLM
             // gets an immediate "started in background" tool_result and continues; build progress streams to the spawned tab. Same pattern as run_agent — mirrors agent_script(action:"run").
             if input["background"] as? Bool == true {
                 let label = projectPath.isEmpty ? "Build" : ((projectPath as NSString).lastPathComponent as NSString).deletingPathExtension
                 let spawnedTab = openScriptTab(scriptName: "xcode_build:\(label)", selectTab: false)
-                spawnedTab.projectFolder = projectFolder
+                spawnedTab.projectFolder = buildFolder
                 spawnedTab.isRunning = true
                 spawnedTab.appendLog("🦾 Spawned xcode_build from main task")
                 spawnedTab.flush()
@@ -42,8 +45,8 @@ extension AgentViewModel {
                         spawnedTab.flush()
                     }
                     // Auto-checkpoint logic (same as foreground path)
-                    if result.contains("BUILD SUCCEEDED"), !self.projectFolder.isEmpty {
-                        await self.autoCheckpointAfterBuild(dir: self.projectFolder)
+                    if result.contains("BUILD SUCCEEDED"), !buildFolder.isEmpty {
+                        await self.autoCheckpointAfterBuild(dir: buildFolder)
                     }
                 }
                 appendLog("🚀 Started xcode_build in background tab 'xcode_build:\(label)'")
@@ -52,8 +55,8 @@ extension AgentViewModel {
             }
             let buildResult = await Self.offMain { XcodeService.shared.buildProject(projectPath: projectPath) }
             // Git auto-checkpoint after successful build — saves progress for overnight runs
-            if buildResult.contains("BUILD SUCCEEDED") && !projectFolder.isEmpty {
-                await autoCheckpointAfterBuild(dir: projectFolder)
+            if buildResult.contains("BUILD SUCCEEDED") && !buildFolder.isEmpty {
+                await autoCheckpointAfterBuild(dir: buildFolder)
             }
             // Auto-verify: launch app and capture initial UI state (opt-in)
             if buildResult.contains("BUILD SUCCEEDED") && autoVerifyEnabled {
@@ -79,7 +82,7 @@ extension AgentViewModel {
             if !buildResult.contains("BUILD SUCCEEDED") {
                 await HooksService.shared.runEventHooks(.buildFailure, context: [
                     "projectPath": projectPath,
-                    "projectFolder": projectFolder,
+                    "projectFolder": buildFolder,
                     "output": String(buildResult.suffix(4000))
                 ])
             }

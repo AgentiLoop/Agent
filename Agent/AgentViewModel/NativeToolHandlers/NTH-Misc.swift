@@ -165,7 +165,7 @@ extension AgentViewModel {
             let branch = input["branch"] as? String ?? "feature/agent-changes"
             let title = input["title"] as? String ?? "Agent! automated changes"
             let body = input["body"] as? String ?? ""
-            let dir = projectFolder
+            let dir = taskProjectFolder
             guard !dir.isEmpty else { return "Error: project folder required." }
             switch action {
             case "create":
@@ -186,7 +186,7 @@ extension AgentViewModel {
             guard autoScaffoldEnabled else { return "Error: Project templates disabled. Enable in Coding Preferences." }
             let name = input["name"] as? String ?? "NewApp"
             let template = input["template"] as? String ?? "swiftui"
-            let path = input["path"] as? String ?? projectFolder
+            let path = input["path"] as? String ?? taskProjectFolder
             guard !path.isEmpty else { return "Error: path required." }
 
             // Use xcrun to create project via template

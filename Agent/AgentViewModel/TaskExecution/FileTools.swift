@@ -19,7 +19,7 @@ extension AgentViewModel {
         // Resolve relative file_path against project folder
         var input = input
         if let fp = input["file_path"] as? String, !fp.isEmpty, !fp.hasPrefix("/"), !fp.hasPrefix("~") {
-            let base = projectFolder.isEmpty ? NSHomeDirectory() : projectFolder
+            let base = taskProjectFolder.isEmpty ? NSHomeDirectory() : taskProjectFolder
             input["file_path"] = (base as NSString).appendingPathComponent(fp)
         }
 
@@ -215,7 +215,7 @@ extension AgentViewModel {
             )
             commandsRun.append("edit_file: \(filePath)")
             // Post-edit diagnostic: quick syntax check for Swift files in Xcode projects
-            let editDiag = await Self.postEditDiagnostic(filePath: expandedEdit, projectFolder: projectFolder)
+            let editDiag = await Self.postEditDiagnostic(filePath: expandedEdit, projectFolder: taskProjectFolder)
             let editResult = editDiag.isEmpty ? output : output + "\n\n⚠️ Diagnostics:\n" + editDiag
             toolResults.append(["type": "tool_result", "tool_use_id": toolId, "content": editResult])
             return true
@@ -542,7 +542,7 @@ extension AgentViewModel {
                 ])
                 return true
             }
-            let base = projectFolder.isEmpty ? NSHomeDirectory() : projectFolder
+            let base = taskProjectFolder.isEmpty ? NSHomeDirectory() : taskProjectFolder
             let result = await Self.offMain { CodexPatchApplier.apply(patch: patch, baseFolder: base) }
             appendLog("📝 apply_patch: \(result.summary)")
             if !result.files.isEmpty {

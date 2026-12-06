@@ -5,6 +5,17 @@ import AgentLLM
 extension AgentViewModel {
     // MARK: - Script Tabs
 
+    /// Folder a new tab inherits from the selected tab (or main). While that
+    /// tab's Auto-Pilot works in an isolated worktree the new tab gets the tab's
+    /// original checkout — inheriting the worktree made the new tab edit the
+    /// other session's branch and nest its own worktree inside it.
+    func inheritedProjectFolder() -> String {
+        let parent = selectedTabId.flatMap { self.tab(for: $0) }
+        let parentFolder = parent.map { $0.autoPilot?.originalFolder ?? $0.projectFolder } ?? ""
+        let sourceFolder = parentFolder.isEmpty ? (autoPilot?.originalFolder ?? projectFolder) : parentFolder
+        return Self.resolvedWorkingDirectory(sourceFolder)
+    }
+
     func openScriptTab(scriptName: String, selectTab: Bool = true) -> ScriptTab {
         let tab = ScriptTab(scriptName: scriptName)
         // Inherit LLM config from the currently selected main tab
@@ -14,9 +25,7 @@ extension AgentViewModel {
             tab.parentTabId = parent.id
         }
         // Inherit project folder from the currently selected tab (parent), falling back to global
-        let parentFolder = selectedTabId.flatMap { self.tab(for: $0) }?.projectFolder ?? ""
-        let sourceFolder = parentFolder.isEmpty ? self.projectFolder : parentFolder
-        tab.projectFolder = Self.resolvedWorkingDirectory(sourceFolder)
+        tab.projectFolder = inheritedProjectFolder()
         scriptTabs.append(tab)
         if selectTab { selectedTabId = tab.id }
         persistScriptTabs()
@@ -41,9 +50,7 @@ extension AgentViewModel {
         tab.isAvatarTab = avatar
         tab.defaultsToAutoPilot = autoPilot
         // Inherit project folder from the currently selected tab, falling back to global
-        let parentFolder = selectedTabId.flatMap { self.tab(for: $0) }?.projectFolder ?? ""
-        let sourceFolder = parentFolder.isEmpty ? self.projectFolder : parentFolder
-        tab.projectFolder = Self.resolvedWorkingDirectory(sourceFolder)
+        tab.projectFolder = inheritedProjectFolder()
         scriptTabs.append(tab)
         selectedTabId = tab.id
         persistScriptTabs()

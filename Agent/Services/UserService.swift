@@ -143,8 +143,6 @@ final class UserOutputHandler: NSObject, UserProgressProtocol, @unchecked Sendab
 final class UserService {
     nonisolated static let userID = AppConstants.userID
 
-    var onOutput: (@MainActor @Sendable (String) -> Void)?
-
     nonisolated init() {}
 
     var userReady: Bool {
@@ -186,7 +184,13 @@ final class UserService {
         return registerUser()
     }
 
-    func execute(command rawCommand: String, workingDirectory: String = "") async -> (status: Int32, output: String) {
+    /// `onOutput` receives THIS call's streamed chunks only. Each call owns its
+    /// handler — a handler shared by the whole service delivered every concurrent
+    /// command's output (other tabs' included) to whichever task set it last.
+    func execute(
+        command rawCommand: String, workingDirectory: String = "",
+        onOutput: (@MainActor @Sendable (String) -> Void)? = nil
+    ) async -> (status: Int32, output: String) {
         let command = AgentViewModel.repairScreenshotNarrowSpaces(rawCommand)
         // Defense-in-depth: if a caller passed a file path as workingDirectory,
         // strip the filename so the daemon doesn't crash with "Not a directory".
@@ -213,9 +217,10 @@ final class UserService {
             }
         }
 
-        let handler = UserOutputHandler { [weak self] chunk in
+        let handler = UserOutputHandler { chunk in
+            guard let onOutput else { return }
             Task { @MainActor in
-                self?.onOutput?(chunk)
+                onOutput(chunk)
             }
         }
 
@@ -300,7 +305,6 @@ final class UserService {
     }
 
     func cancel() {
-        onOutput = nil // Clear handler to prevent memory leaks
         Self.cancelAllInFlight()
     }
 

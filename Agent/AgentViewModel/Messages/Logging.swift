@@ -17,6 +17,17 @@ enum TabLogRouter {
 
 extension AgentViewModel {
 
+    // MARK: - Task-scoped project folder
+
+    /// Project folder of the task running right now: the owning tab's own folder
+    /// (TabLogRouter), or the main folder for the main task and for tabs without
+    /// one. Shared tool handlers use this instead of `projectFolder` or the
+    /// selected tab, so a tab's tools never read or change another tab's folder.
+    var taskProjectFolder: String {
+        guard let tab = TabLogRouter.current, !tab.projectFolder.isEmpty else { return projectFolder }
+        return tab.projectFolder
+    }
+
     // MARK: - Error History
 
     /// Log an error to both the log and error history

@@ -14,7 +14,7 @@ extension AgentViewModel {
     /// Handles git_* tool calls plus batch_commands and wait/sleep/pause.
     /// Returns `nil` if the name is not a git-group tool.
     func handleGitNativeTool(name: String, input: [String: Any]) async -> String? {
-        let pf = projectFolder
+        let pf = taskProjectFolder
         switch name {
         // Git tools (expanded from git(action:X) → git_X)
         case "git_status":

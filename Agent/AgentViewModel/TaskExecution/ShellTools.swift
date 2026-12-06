@@ -84,30 +84,38 @@ extension AgentViewModel {
         resetStreamCounters()
         userServiceActive = true
         userWasActive = true
-        if !silent {
-            userService.onOutput = { [weak self] chunk in
-                self?.appendRawOutput(chunk)
-            }
-        }
+        // The stream callbacks fire outside this task, where the task-local owner
+        // is gone. A tab task (it logs the returned output itself) gets no live
+        // stream, so its command output never lands in the main log.
+        let streamsToMain = TabLogRouter.current == nil
         // Prepend cd to ensure shell runs in the right directory
-        let dir = workingDirectory.isEmpty ? projectFolder : workingDirectory
+        let dir = workingDirectory.isEmpty ? taskProjectFolder : workingDirectory
         let fullCommand = Self.prependWorkingDirectory(command, projectFolder: dir)
 
         // TCC-protected folders must run in-process (app has permissions, launch agent doesn't)
         let result: (status: Int32, output: String)
         if Self.isTCCProtectedPath(dir) || Self.needsTCCPermissions(command) {
             result = await Self.executeTCCStreaming(command: fullCommand, workingDirectory: dir) { [weak self] chunk in
+                guard streamsToMain else { return }
                 Task { @MainActor in self?.appendRawOutput(chunk) }
             }
         } else {
-            result = await userService.execute(command: fullCommand, workingDirectory: dir)
+            // Per-call handler: one shared handler sent every concurrent command's
+            // output (other tabs' included) to whichever task installed it last.
+            var stream: (@MainActor @Sendable (String) -> Void)?
+            if !silent, streamsToMain {
+                stream = { [weak self] chunk in
+                    guard let self else { return }
+                    self.appendRawOutput(chunk)
+                }
+            }
+            result = await userService.execute(command: fullCommand, workingDirectory: dir, onOutput: stream)
         }
-        userService.onOutput = nil
         userServiceActive = false
 
         // Remember what was streamed live so handlers that log their return value
         // (ToolDispatch.handleNativeTool) don't print the same text a second time.
-        lastStreamedOutput = silent ? "" : result.output
+        lastStreamedOutput = (silent || !streamsToMain) ? "" : result.output
 
         // Only show exit code on real errors (not cancellation, not success)
         if result.status > 0 {

@@ -276,7 +276,7 @@ extension AgentViewModel {
     /// / Handles file CRUD, diff, list/search, backup/restore, symbol search, / and refactor_rename tool calls. Returns
     /// `nil` if the name is not a / file-group tool so the main dispatcher can fall through.
     func handleFileNativeTool(name: String, input: [String: Any]) async -> String? {
-        let pf = projectFolder
+        let pf = taskProjectFolder
         switch name {
         // read_file lives in FileTools.swift (handleFileTool) — runs BEFORE this
         // fallback in ToolDispatch.dispatchTool. Read guards (dedup + sha256,
@@ -453,7 +453,7 @@ extension AgentViewModel {
                 // (e.g. `.agent/subagents`) — that strips the Xcode tools.
                 let hidden = URL(fileURLWithPath: resolved).pathComponents.contains { $0.hasPrefix(".") }
                 if hidden { return out }
-                projectFolder = resolved
+                if let tab = TabLogRouter.current { tab.projectFolder = resolved } else { projectFolder = resolved }
                 return "\(out)\nProject folder set to: \(resolved)"
             }
             return out.isEmpty ? "Error creating directory" : out
@@ -626,8 +626,8 @@ extension AgentViewModel {
         }
         // Treat as a file path
         var path = (source as NSString).expandingTildeInPath
-        if !path.hasPrefix("/"), !projectFolder.isEmpty {
-            path = (projectFolder as NSString).appendingPathComponent(path)
+        if !path.hasPrefix("/"), !taskProjectFolder.isEmpty {
+            path = (taskProjectFolder as NSString).appendingPathComponent(path)
         }
         guard FileManager.default.fileExists(atPath: path) else { return (nil, path) }
         return (NSImage(contentsOfFile: path), path)
@@ -646,8 +646,8 @@ extension AgentViewModel {
         // "chat" / "chat:N" isn't a real path — keep it out of the project folder (and git).
         if d == "chat" || d.hasPrefix("chat:") {
             destPath = "/tmp/chat.png"
-        } else if !destPath.hasPrefix("/"), !projectFolder.isEmpty {
-            destPath = (projectFolder as NSString).appendingPathComponent(destPath)
+        } else if !destPath.hasPrefix("/"), !taskProjectFolder.isEmpty {
+            destPath = (taskProjectFolder as NSString).appendingPathComponent(destPath)
         }
         guard let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff) else {
