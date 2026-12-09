@@ -292,7 +292,7 @@ final class CodexService {
             projectFolder: projectFolder
         )
         var body: [String: Any] = [
-            "model": model.isEmpty ? "gpt-5" : model,
+            "model": model.isEmpty ? "gpt-6.1-sol" : model,
             "instructions": instructions,
             "input": Self.buildInput(messages),
             "store": false,
