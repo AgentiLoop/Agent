@@ -166,7 +166,7 @@ extension AgentViewModel {
                 modelContextWindows[.codex] = Dictionary(uniqueKeysWithValues: models.map { ($0.id, $0.contextWindow) })
                 let ids = models.map(\.id)
                 if self.models[.codex].isEmpty || (!ids.isEmpty && !ids.contains(self.models[.codex])) {
-                    self.models[.codex] = ids.first ?? "gpt-5"
+                    self.models[.codex] = ids.first ?? "gpt-6.1-sol"
                 }
             } catch {
                 appendLog("Failed to fetch Codex models: \(error.localizedDescription)")
