@@ -59,6 +59,9 @@ private struct PathTextField: NSViewRepresentable {
     }
 
     func updateNSView(_ tf: FocusAwareTextField, context: Context) {
+        context.coordinator.parent = self
+        tf.onClick = { onFocusChange(true) }
+        tf.onBlur = { onFocusChange(false) }
         if tf.stringValue != text {
             tf.stringValue = text
         }
@@ -67,7 +70,7 @@ private struct PathTextField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     class Coordinator: NSObject, NSTextFieldDelegate {
-        let parent: PathTextField
+        var parent: PathTextField
         init(_ parent: PathTextField) { self.parent = parent }
 
         func controlTextDidBeginEditing(_ obj: Notification) {
