@@ -20,12 +20,10 @@ extension AgentViewModel {
     // MARK: - Task-scoped project folder
 
     /// Project folder of the task running right now: the owning tab's own folder
-    /// (TabLogRouter), or the main folder for the main task and for tabs without
-    /// one. Shared tool handlers use this instead of `projectFolder` or the
-    /// selected tab, so a tab's tools never read or change another tab's folder.
+    /// (TabLogRouter), or the main folder only for the main task. An empty tab
+    /// folder stays empty; execution resolves it to home, never another tab.
     var taskProjectFolder: String {
-        guard let tab = TabLogRouter.current, !tab.projectFolder.isEmpty else { return projectFolder }
-        return tab.projectFolder
+        TabLogRouter.current?.projectFolder ?? projectFolder
     }
 
     // MARK: - Error History
