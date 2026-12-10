@@ -14,7 +14,7 @@ extension AgentViewModel {
         case "batch_commands":
             // batch_commands: runs all steps in ONE bash process so env vars, cwd, exports, and aliases persist across
             // steps. Builds a single script with unique delimiters to capture per-step exit codes, then splits output.
-            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder)
+            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
             let rawCommands = input["commands"] as? String ?? ""
             let commands = rawCommands.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             guard !commands.isEmpty else {
@@ -134,7 +134,7 @@ extension AgentViewModel {
             )
 
         case "execute_agent_command", "execute_daemon_command", "run_shell_script":
-            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder)
+            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
             let command = Self.prependWorkingDirectory(
                 input["command"] as? String ?? "", projectFolder: tabFolder
             )
