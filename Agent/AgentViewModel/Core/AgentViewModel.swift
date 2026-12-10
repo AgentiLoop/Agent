@@ -320,11 +320,6 @@ final class AgentViewModel {
         didSet { KeychainService.shared.set(.specStream, specStreamAPIKey) }
     }
 
-    // AI/ML API Toolbox web search key (available for all providers)
-    var aimlapiAPIKey: String = KeychainService.shared.get(.aimlapi) ?? "" {
-        didSet { KeychainService.shared.set(.aimlapi, aimlapiAPIKey) }
-    }
-
     // MARK: - Jev (TypeSafe System One) decision layer
     // Not an APIProvider — Jev returns typed Choice/Score/Noul answers, not text,
     // so it advises the existing loop instead of driving it. The endpoint and key

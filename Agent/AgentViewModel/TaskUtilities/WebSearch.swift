@@ -32,7 +32,6 @@ extension AgentViewModel {
             case .zAI: result = await performZAIWebSearchInternal(query: query, apiKey: key)
             case .specStream: result = await performSpecStreamSearchInternal(query: query, apiKey: key)
             case .exa: result = await performExaSearchInternal(query: query, apiKey: key)
-            case .aimlapi: result = await performAIMLAPISearchInternal(query: query, apiKey: key)
             case .tavily: result = await performTavilySearchForTask(query: query, apiKey: key)
             case .duckDuckGo: result = await performDuckDuckGoSearchInternal(query: query)
             case .claude: result = "Error: Claude web search runs inside the Claude API"
@@ -353,105 +352,6 @@ extension AgentViewModel {
         return ""
     }
 
-    // MARK: - AI/ML API Toolbox
-
-    /// The only host the AI/ML API key is ever sent to.
-    nonisolated static let aimlapiToolboxHost = "tools.aimlapi.com"
-
-    /// Toolbox tool used for web search: Bing organic results (real result
-    /// URLs, flat per-call price).
-    nonisolated static let aimlapiToolboxSearchTool = "dataforseo/serp-bing-organic"
-
-    /// True only for `https://tools.aimlapi.com` on the default port, with no
-    /// user info. Look-alike hosts (`tools.aimlapi.com.evil.example`,
-    /// `api.aimlapi.com`) and plain http are rejected.
-    nonisolated static func isAIMLAPIToolboxURL(_ url: URL?) -> Bool {
-        guard let url,
-              url.scheme?.lowercased() == "https",
-              url.host?.lowercased() == aimlapiToolboxHost,
-              url.user == nil, url.password == nil
-        else { return false }
-        return url.port == nil || url.port == 443
-    }
-
-    /// Redirect policy for Toolbox requests: follow only to the same exact
-    /// host, otherwise stop, so the Bearer key never reaches another host.
-    nonisolated static func aimlapiToolboxRedirect(_ newRequest: URLRequest) -> URLRequest? {
-        isAIMLAPIToolboxURL(newRequest.url) ? newRequest : nil
-    }
-
-    /// Build the POST https://tools.aimlapi.com/v1/tools/run request for a
-    /// web search. Exposed for unit tests.
-    nonisolated static func makeAIMLAPIToolboxSearchRequest(query: String, apiKey: String) -> URLRequest? {
-        guard let url = URL(string: "https://\(aimlapiToolboxHost)/v1/tools/run"), isAIMLAPIToolboxURL(url) else { return nil }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        let body: [String: Any] = [
-            "tool": aimlapiToolboxSearchTool,
-            "input": [
-                "keyword": String(query.prefix(700)),
-                "depth": 10,
-                "location_code": 2840,
-                "language_code": "en",
-            ] as [String: Any],
-        ]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        return request
-    }
-
-    /// Web search through the AI/ML API Toolbox (https://tools.aimlapi.com,
-    /// Bearer key from aimlapi.com/app/keys). Each search is one paid tool run
-    /// billed to the user's AI/ML API account.
-    nonisolated static func performAIMLAPISearchInternal(query: String, apiKey: String) async -> String {
-        guard !apiKey.isEmpty else { return "Error: AI/ML API key not set. Add it in Web Search settings." }
-        guard var request = makeAIMLAPIToolboxSearchRequest(query: query, apiKey: apiKey) else {
-            return "Error: Invalid AI/ML API Toolbox URL"
-        }
-        request.timeoutInterval = llmAPITimeout
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request, delegate: AIMLAPIToolboxRedirectGuard())
-            guard let httpResponse = response as? HTTPURLResponse, isAIMLAPIToolboxURL(httpResponse.url) else {
-                return "Error: Invalid response from AI/ML API"
-            }
-            guard (200..<300).contains(httpResponse.statusCode) else {
-                let errorBody = String(data: data, encoding: .utf8) ?? "Unknown error"
-                return "Error: AI/ML API returned \(httpResponse.statusCode): \(errorBody)"
-            }
-            return formatAIMLAPIToolboxResponse(data: data, query: query)
-        } catch { return "Error: \(error.localizedDescription)" }
-    }
-
-    /// Render a Toolbox run result (`output[].items[]`, organic rows only) in
-    /// the same multi-line format as the other backends. Exposed for unit tests.
-    nonisolated static func formatAIMLAPIToolboxResponse(data: Data, query: String) -> String {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return "Error: Failed to parse AI/ML API response"
-        }
-        if let error = json["error"] as? [String: Any] {
-            return "Error: AI/ML API: \(error["message"] as? String ?? "unknown error")"
-        }
-        if json["is_error"] as? Bool == true {
-            return "Error: AI/ML API tool run failed (status \(json["status"] as? String ?? "unknown"))"
-        }
-        let pages = json["output"] as? [[String: Any]] ?? []
-        let items = pages.flatMap { $0["items"] as? [[String: Any]] ?? [] }
-            .filter { ($0["type"] as? String) == "organic" }
-        if items.isEmpty { return "No search results found for '\(query)'" }
-        var output = ""
-        for (i, item) in items.prefix(10).enumerated() {
-            let title = (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled"
-            let resultUrl = item["url"] as? String ?? ""
-            output += "\(i + 1). \(title)\n   \(resultUrl)\n"
-            if let description = item["description"] as? String, !description.isEmpty {
-                output += "   \(description)\n"
-            }
-            output += "\n"
-        }
-        return output.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     /// Calls SpecStream's Search API (GET https://api.specstream.ai/v1/web-search?q=…
     /// with a Bearer key). Results are in `data.sources` (title, url, snippet,
     /// published); `data.answer`, when present, is listed first.
@@ -533,19 +433,5 @@ extension AgentViewModel {
             }
             return output.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch { return "Error: \(error.localizedDescription)" }
-    }
-}
-
-/// Per-request URLSession delegate for AI/ML API Toolbox calls. A redirect is
-/// followed only if it stays on https://tools.aimlapi.com; anything else is
-/// refused, so the Authorization header is never replayed to another host.
-final class AIMLAPIToolboxRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest
-    ) async -> URLRequest? {
-        AgentViewModel.aimlapiToolboxRedirect(request)
     }
 }
