@@ -10,7 +10,7 @@ extension AgentViewModel {
         tab: ScriptTab, name: String, input: [String: Any], toolId: String
     ) async -> TabToolResult {
 
-        let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder)
+        let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
 
         switch name {
         case "git_status":
