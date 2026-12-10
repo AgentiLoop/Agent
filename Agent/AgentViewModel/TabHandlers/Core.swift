@@ -22,7 +22,7 @@ extension AgentViewModel {
             // Blocked → feed the refusal back as this tool's result and keep the
             // tab task looping instead of ending it.
             let gateFolder = Self.resolvedWorkingDirectory(
-                tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder
+                tab.projectFolder
             )
             if let refusal = Self.missingOutputRefusal(
                 summary: input["summary"] as? String ?? "",
@@ -76,7 +76,7 @@ extension AgentViewModel {
             let action = input["action"] as? String ?? "read"
             let output = Self.handlePlanMode(
                 action: action, input: input,
-                projectFolder: tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder,
+                projectFolder: tab.projectFolder,
                 tabName: tab.displayTitle, userPrompt: tab.currentTaskPrompt
             )
             tab.appendLog(output)
