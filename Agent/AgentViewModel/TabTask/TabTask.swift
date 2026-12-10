@@ -225,10 +225,8 @@ extension AgentViewModel {
 
         let tabHistoryContext = buildTabHistoryContext(tab: tab)
 
-        // Use tab's project folder if set, otherwise fall back to main project folder
-        // Resolve to directory (strip filename if path points to a file like .xcodeproj)
-        let rawFolder = tab.projectFolder.isEmpty ? self.projectFolder : tab.projectFolder
-        let projectFolder = Self.resolvedWorkingDirectory(rawFolder)
+        // Resolve this tab's folder; an unset folder runs from home.
+        let projectFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
 
         var (provider, modelId) = resolvedLLMConfig(for: tab)
         tab.appendLog("🧠 \(provider.displayName) / \(modelId)")
@@ -733,10 +731,8 @@ extension AgentViewModel {
 
     /// Execute a command via UserService with cd prefix to ensure correct directory.
     /// Falls back to in-process execution when working directory is TCC-protected.
-    func executeForTab(command: String, projectFolder pf: String = "") async -> (status: Int32, output: String) {
-        // Fallback chain: passed projectFolder → self.projectFolder → home (handled by UserService)
-        let folder = pf.isEmpty ? self.projectFolder : pf
-        let dir = folder.isEmpty ? "" : Self.resolvedWorkingDirectory(folder)
+    func executeForTab(command: String, projectFolder pf: String) async -> (status: Int32, output: String) {
+        let dir = Self.resolvedWorkingDirectory(pf)
         let fullCommand = Self.prependWorkingDirectory(command, projectFolder: dir)
         // TCC-protected folders must run in-process
         if Self.isTCCProtectedPath(dir) || Self.needsTCCPermissions(command) {
