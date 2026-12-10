@@ -17,7 +17,7 @@ extension AgentViewModel {
         switch action {
         case "get":
             if let tab {
-                let folder = tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder
+                let folder = tab.projectFolder
                 return folder.isEmpty ? "No project folder set." : "Project folder: \(CodingService.trimHome(folder))"
             }
             return projectFolder.isEmpty ? "No project folder set." : "Project folder: \(CodingService.trimHome(projectFolder))"
@@ -27,8 +27,7 @@ extension AgentViewModel {
                 return "Error: path is required for project_folder set"
             }
             // Resolve relative paths against current project folder (so `set xox4` works like `cd ./xox4`)
-            let tabFolder = tab?.projectFolder ?? ""
-            let current = tabFolder.isEmpty ? projectFolder : tabFolder
+            let current = Self.resolvedWorkingDirectory(tab?.projectFolder ?? projectFolder)
             let expanded: String
             if path.hasPrefix("/") || path.hasPrefix("~") {
                 expanded = (path as NSString).expandingTildeInPath
@@ -89,7 +88,7 @@ extension AgentViewModel {
 
         case "cd":
             let path = input["path"] as? String ?? "~"
-            let current = (tab != nil ? (tab!.projectFolder.isEmpty ? projectFolder : tab!.projectFolder) : projectFolder)
+            let current = Self.resolvedWorkingDirectory(tab?.projectFolder ?? projectFolder)
             let resolved: String
             if path == "~" || path == "~/" {
                 resolved = home
