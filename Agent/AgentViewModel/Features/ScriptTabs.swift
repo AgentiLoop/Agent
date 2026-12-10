@@ -11,8 +11,8 @@ extension AgentViewModel {
     /// other session's branch and nest its own worktree inside it.
     func inheritedProjectFolder() -> String {
         let parent = selectedTabId.flatMap { self.tab(for: $0) }
-        let parentFolder = parent.map { $0.autoPilot?.originalFolder ?? $0.projectFolder } ?? ""
-        let sourceFolder = parentFolder.isEmpty ? (autoPilot?.originalFolder ?? projectFolder) : parentFolder
+        let sourceFolder = parent.map { $0.autoPilot?.originalFolder ?? $0.projectFolder }
+            ?? (autoPilot?.originalFolder ?? projectFolder)
         return Self.resolvedWorkingDirectory(sourceFolder)
     }
 
