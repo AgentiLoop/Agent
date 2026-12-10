@@ -50,7 +50,7 @@ enum LLMProviderSetup {
                     chatURL: "https://chatgpt.com/backend-api/codex/responses",
                     modelsURL: "https://chatgpt.com/backend-api/codex/models"
                 ),
-                model: "gpt-5",
+                model: "gpt-6.1-sol",
                 capabilities: [.streaming, .tools, .vision, .systemPrompt, .thinking],
                 contextSize: 272_000)
 
