@@ -13,7 +13,7 @@ private struct TabProjectFolderRow: View {
         HStack(spacing: 4) {
             ProjectFolderField(
                 projectFolder: Binding(
-                    get: { tab.projectFolder.isEmpty ? viewModel.projectFolder : tab.projectFolder },
+                    get: { tab.projectFolder },
                     set: { tab.projectFolder = $0; viewModel.persistScriptTabs() }
                 )
             )
