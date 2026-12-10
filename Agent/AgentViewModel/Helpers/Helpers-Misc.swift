@@ -139,7 +139,7 @@ extension AgentViewModel {
     /// / Extract user-directory paths from a shell command for preflight validation. / Catches typos like
     /// "/Users/foo/Documets/..." before running the command. / Resolve project folder to a directory (strip filename if path points to a file).
     static func resolvedWorkingDirectory(_ path: String) -> String {
-        guard !path.isEmpty else { return "" }
+        guard !path.isEmpty else { return NSHomeDirectory() }
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: path, isDirectory: &isDir) {
             return isDir.boolValue ? path : (path as NSString).deletingLastPathComponent
