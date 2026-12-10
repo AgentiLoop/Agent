@@ -39,7 +39,7 @@ struct FallbackChainView: View {
                     .labelsHidden()
                     .accessibilityLabel("Enable Fallback Chain")
                 }
-                Text("When the primary LLM fails 3 times, auto-switch to the next provider. Drag to reorder.")
+                Text("When the primary LLM fails 3 times, auto-switch to the next provider. Use the arrows to reorder.")
                     .font(.caption)
                     .foregroundStyle(captionStyle)
             }
@@ -87,8 +87,32 @@ struct FallbackChainView: View {
 
                             Spacer()
 
+                            VStack(spacing: 4) {
+                                Button {
+                                    service.move(from: IndexSet(integer: index), to: index - 1)
+                                    announceForAccessibility("\(entry.displayName) moved to position \(index)")
+                                } label: {
+                                    Image(systemName: "chevron.up")
+                                }
+                                .disabled(index == 0)
+                                .help("Move Up")
+                                .accessibilityLabel("Move \(entry.displayName) up")
+
+                                Button {
+                                    service.move(from: IndexSet(integer: index), to: index + 2)
+                                    announceForAccessibility("\(entry.displayName) moved to position \(index + 2)")
+                                } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .disabled(index == service.chain.count - 1)
+                                .help("Move Down")
+                                .accessibilityLabel("Move \(entry.displayName) down")
+                            }
+                            .font(.caption)
+                            .buttonStyle(.borderless)
+
                             // Active indicator
-                            if service.currentIndex == index {
+                            if service.activeFallback?.id == entry.id {
                                 Text("active")
                                     .font(.caption2)
                                     .foregroundStyle(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.green))
