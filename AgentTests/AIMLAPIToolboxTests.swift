@@ -2,7 +2,8 @@ import Testing
 import Foundation
 @testable import Agent_
 
-/// Unit tests for the AI/ML API Toolbox web search backend in WebSearch.swift. They never hit the network: request building,
+/// Unit tests for the AI/ML API Toolbox web search backend in WebSearch.swift
+/// and the AI/ML API MCP preset. They never hit the network: request building,
 /// host checks, the redirect policy and response parsing are tested directly.
 @Suite("AIMLAPIToolbox")
 @MainActor struct AIMLAPIToolboxTests {
@@ -145,5 +146,23 @@ import Foundation
         let saved = WebSearchBackend.order(from: "duckDuckGo,exa")
         #expect(Array(saved.prefix(2)) == [.duckDuckGo, .exa])
         #expect(saved.contains(.aimlapi))
+    }
+
+    // MARK: - MCP preset
+
+    @Test("AI/ML API MCP preset: remote URL, OAuth and Bearer key, exact host")
+    func mcpPreset() throws {
+        let preset = try #require(MCPPresets.all.first { $0.id == "aimlapi" })
+        #expect(preset.keywords.contains("aimlapi"))
+        #expect(preset.oauthURL == "https://mcp.aimlapi.com/mcp")
+        let secret = try #require(preset.secrets.first)
+        #expect(secret.key == "Authorization")
+        if case .header(_, let prefix) = secret.target { #expect(prefix == "Bearer ") } else { Issue.record("expected a header secret") }
+        let config = preset.makeConfig()
+        let url = try #require(config.url.flatMap(URL.init(string:)))
+        #expect(url.scheme == "https")
+        #expect(url.host == "mcp.aimlapi.com")
+        #expect(url.path == "/mcp")
+        #expect(config.headers.isEmpty)
     }
 }
