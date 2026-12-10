@@ -13,7 +13,7 @@ extension AgentViewModel {
         // Resolve relative file_path against project folder
         var input = rawInput
         if let fp = input["file_path"] as? String, !fp.isEmpty, !fp.hasPrefix("/"), !fp.hasPrefix("~") {
-            let base = projectFolder.isEmpty ? NSHomeDirectory() : projectFolder
+            let base = Self.resolvedWorkingDirectory(tab.projectFolder)
             input["file_path"] = (base as NSString).appendingPathComponent(fp)
         }
 
@@ -412,7 +412,7 @@ extension AgentViewModel {
                 return TabToolResult(toolResult: ["type": "tool_result", "tool_use_id": toolId, "content": err], isComplete: false)
             }
             let path = input["path"] as? String
-            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder)
+            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
             let resolvedDir = path ?? tabFolder
             let displayDir = CodingService.trimHome(resolvedDir)
             tab.appendLog("🔍 $ find \(displayDir) -name '\(pattern)'")
@@ -434,7 +434,7 @@ extension AgentViewModel {
             let pattern = input["pattern"] as? String ?? ""
             let path = input["path"] as? String
             let include = input["include"] as? String
-            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder)
+            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
             let resolvedSearch = path ?? tabFolder
             let displaySearch = CodingService.trimHome(resolvedSearch)
             tab.appendLog("🔍 $ grep -rn '\(pattern)' \(displaySearch)")
@@ -457,7 +457,7 @@ extension AgentViewModel {
                 tab.appendLog(err); tab.flush()
                 return TabToolResult(toolResult: ["type": "tool_result", "tool_use_id": toolId, "content": err], isComplete: false)
             }
-            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder.isEmpty ? projectFolder : tab.projectFolder)
+            let tabFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
             let resolved = rawPath.hasPrefix("/") || rawPath.hasPrefix("~") ? rawPath : (tabFolder as NSString)
                 .appendingPathComponent(rawPath)
             tab.appendLog("📁 mkdir -p \(CodingService.trimHome(resolved))")
