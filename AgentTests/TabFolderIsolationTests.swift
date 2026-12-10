@@ -49,13 +49,49 @@ struct TabFolderIsolationTests {
         #expect(resolved == Self.folderA)
     }
 
-    @Test("tab without a folder inherits the main folder")
-    func folderlessTabInheritsMain() {
+    @Test("tab without a folder stays unset and executes from home")
+    func folderlessTabStaysIndependent() {
         let (vm, restore) = viewModel()
         defer { restore() }
         let a = tab(folder: "")
         let resolved = TabLogRouter.$current.withValue(a) { vm.taskProjectFolder }
-        #expect(resolved == Self.mainFolder)
+        #expect(resolved.isEmpty)
+        #expect(AgentViewModel.resolvedWorkingDirectory(resolved) == NSHomeDirectory())
+        vm.projectFolder = Self.folderB
+        #expect(TabLogRouter.$current.withValue(a) { vm.taskProjectFolder }.isEmpty)
+        #expect(vm.handleProjectFolder(tab: a, input: ["action": "get"]) == "No project folder set.")
+    }
+
+    @Test("clearing and changing one tab leaves the other tab and main unchanged")
+    func folderChangesStayWithTheirTab() {
+        let (vm, restore) = viewModel()
+        defer { restore() }
+        let a = tab(folder: Self.folderA)
+        let b = tab(folder: Self.folderB)
+        _ = vm.handleProjectFolder(tab: a, input: ["action": "none"])
+        #expect(a.projectFolder.isEmpty)
+        #expect(b.projectFolder == Self.folderB)
+        #expect(vm.projectFolder == Self.mainFolder)
+        #expect(vm.handleProjectFolder(tab: a, input: ["action": "cd", "path": "."]) == "Project folder: ~")
+        _ = vm.handleProjectFolder(tab: a, input: ["action": "set", "path": "."])
+        #expect(URL(fileURLWithPath: a.projectFolder).standardizedFileURL.path == NSHomeDirectory())
+        #expect(b.projectFolder == Self.folderB)
+        #expect(vm.projectFolder == Self.mainFolder)
+    }
+
+    @Test("a new tab from an unset parent uses home, not the main project")
+    func newTabFromFolderlessParent() {
+        let (vm, restore) = viewModel()
+        let b = tab(folder: "")
+        let savedSelection = vm.selectedTabId
+        vm.scriptTabs.append(b)
+        vm.selectedTabId = b.id
+        defer {
+            vm.selectedTabId = savedSelection
+            vm.scriptTabs.removeAll { $0.id == b.id }
+            restore()
+        }
+        #expect(vm.inheritedProjectFolder() == NSHomeDirectory())
     }
 
     // MARK: - project_folder tool routing
