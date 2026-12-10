@@ -71,7 +71,11 @@ final class FallbackChainService {
     }
 
     func move(from: IndexSet, to: Int) {
+        let activeID = activeFallback?.id
         chain.move(fromOffsets: from, toOffset: to)
+        if let activeID {
+            currentIndex = chain.filter(\.enabled).firstIndex { $0.id == activeID } ?? -1
+        }
     }
 
     func clear() {
