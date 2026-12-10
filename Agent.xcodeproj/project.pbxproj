@@ -248,6 +248,7 @@
 		FF20000000000000000002 /* SafariWebAutomationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF20000000000000000001 /* SafariWebAutomationTests.swift */; };
 		FF20000000000000000004 /* DiffToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF20000000000000000003 /* DiffToolsTests.swift */; };
 		FF20000000000000000006 /* ExaSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF20000000000000000005 /* ExaSearchTests.swift */; };
+		FF20000000000000000008 /* AIMLAPIToolboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF20000000000000000007 /* AIMLAPIToolboxTests.swift */; };
 		IDX0000000000000000001 /* NTH-Index.swift in Sources */ = {isa = PBXBuildFile; fileRef = IDX0000000000000000002 /* NTH-Index.swift */; };
 		IDX0000000000000000003 /* ProjectIndexService.swift in Sources */ = {isa = PBXBuildFile; fileRef = IDX0000000000000000004 /* ProjectIndexService.swift */; };
 		JEV0000000000000000001 /* JevConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = JEV0000000000000000000 /* JevConfiguration.swift */; };
@@ -550,6 +551,7 @@
 		FF20000000000000000001 /* SafariWebAutomationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebAutomationTests.swift; sourceTree = "<group>"; };
 		FF20000000000000000003 /* DiffToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffToolsTests.swift; sourceTree = "<group>"; };
 		FF20000000000000000005 /* ExaSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExaSearchTests.swift; sourceTree = "<group>"; };
+		FF20000000000000000007 /* AIMLAPIToolboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIMLAPIToolboxTests.swift; sourceTree = "<group>"; };
 		IDX0000000000000000002 /* NTH-Index.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NTH-Index.swift"; sourceTree = "<group>"; };
 		IDX0000000000000000004 /* ProjectIndexService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectIndexService.swift; sourceTree = "<group>"; };
 		JEV0000000000000000000 /* JevConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JevConfiguration.swift; sourceTree = "<group>"; };
@@ -972,6 +974,7 @@
 				FF20000000000000000001 /* SafariWebAutomationTests.swift */,
 				FF20000000000000000003 /* DiffToolsTests.swift */,
 				FF20000000000000000005 /* ExaSearchTests.swift */,
+				FF20000000000000000007 /* AIMLAPIToolboxTests.swift */,
 				ABBDF459529494A3928D101A /* AgenticCoreTests.swift */,
 				FA10000000000000000102 /* PrefixStabilityTests.swift */,
 				FA10000000000000000202 /* LLMCompactionTests.swift */,
@@ -1628,6 +1631,7 @@
 				FA10000000000000000105 /* LoopReplayTests.swift in Sources */,
 				FF20000000000000000004 /* DiffToolsTests.swift in Sources */,
 				FF20000000000000000006 /* ExaSearchTests.swift in Sources */,
+				FF20000000000000000008 /* AIMLAPIToolboxTests.swift in Sources */,
 				D3A4F795003DE4CF29105DB6 /* HarnessGuardTests.swift in Sources */,
 				AB11223344556677889900AA /* ShellSafetyServiceTests.swift in Sources */,
 				AB112233445566778899030A /* CodeBlockHighlighterTests.swift in Sources */,

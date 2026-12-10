@@ -14,6 +14,7 @@ enum WebSearchBackend: String, Codable, CaseIterable {
     case zAI
     case specStream
     case exa
+    case aimlapi
     case tavily
     case duckDuckGo
     case claude
@@ -25,6 +26,7 @@ enum WebSearchBackend: String, Codable, CaseIterable {
         case .zAI: return "Z.AI Web Search"
         case .specStream: return "SpecStream"
         case .exa: return "Exa"
+        case .aimlapi: return "AI/ML API"
         case .tavily: return "Tavily"
         case .duckDuckGo: return "DuckDuckGo"
         case .claude: return "Claude Web Search"
@@ -36,7 +38,7 @@ enum WebSearchBackend: String, Codable, CaseIterable {
     nonisolated static let orderDefaultsKey = "webSearchOrder"
 
     /// Order used before the user rearranges anything.
-    nonisolated static let defaultOrder: [WebSearchBackend] = [.specStream, .exa, .tavily, .ollama, .zAI, .duckDuckGo]
+    nonisolated static let defaultOrder: [WebSearchBackend] = [.specStream, .exa, .tavily, .aimlapi, .ollama, .zAI, .duckDuckGo]
 
     /// Parse a stored order string; unknown names (and the non-orderable
     /// Claude search) are dropped and any missing backends are appended in
@@ -100,6 +102,7 @@ enum WebSearchBackend: String, Codable, CaseIterable {
         case .zAI: return KeychainService.shared.get(.zAI)
         case .specStream: return KeychainService.shared.get(.specStream)
         case .exa: return KeychainService.shared.get(.exa)
+        case .aimlapi: return KeychainService.shared.get(.aimlapi)
         case .tavily: return KeychainService.shared.get(.tavily)
         case .duckDuckGo, .claude, .openAI: return nil
         }

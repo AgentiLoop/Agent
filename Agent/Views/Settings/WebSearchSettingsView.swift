@@ -39,6 +39,10 @@ struct WebSearchSettingsView: View {
                 Text("Tavily API Key").font(.caption).foregroundStyle(captionStyle).accessibilityHidden(true)
                 LockedSecureField(text: $viewModel.tavilyAPIKey, placeholder: "tvly-...", lockKey: "lock.tavilyAPIKey", label: "Tavily API Key")
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("AI/ML API Key").font(.caption).foregroundStyle(captionStyle).accessibilityHidden(true)
+                LockedSecureField(text: $viewModel.aimlapiAPIKey, placeholder: "AI/ML API key", lockKey: "lock.aimlapiAPIKey", label: "AI/ML API Key")
+            }
 
             Divider()
 
@@ -91,6 +95,7 @@ struct WebSearchSettingsView: View {
         case .specStream: return !viewModel.specStreamAPIKey.isEmpty
         case .exa: return !viewModel.exaAPIKey.isEmpty
         case .tavily: return !viewModel.tavilyAPIKey.isEmpty
+        case .aimlapi: return !viewModel.aimlapiAPIKey.isEmpty
         case .ollama, .zAI: return !(backend.storedKey ?? "").isEmpty
         case .duckDuckGo: return true
         case .claude, .openAI: return false

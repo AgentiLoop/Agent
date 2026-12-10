@@ -16,6 +16,7 @@ final class KeychainService: Sendable {
         case tavily = "agent.tavilyAPIKey"
         case exa = "com.agent.exa-api-key"
         case specStream = "com.agent.specstream-api-key"
+        case aimlapi = "com.agent.aimlapi-api-key"
         case jev = "com.agent.jev-api-key"
     }
 

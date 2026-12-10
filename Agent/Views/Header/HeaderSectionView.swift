@@ -119,6 +119,7 @@ struct HeaderToolbarButtons: View {
             return .orange
         }
         let configured = !viewModel.specStreamAPIKey.isEmpty || !viewModel.exaAPIKey.isEmpty || !viewModel.tavilyAPIKey.isEmpty
+            || !viewModel.aimlapiAPIKey.isEmpty
         return configured ? .green : .secondary
     }
 
