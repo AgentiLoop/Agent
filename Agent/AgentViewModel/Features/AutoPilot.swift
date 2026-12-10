@@ -126,8 +126,8 @@ extension AgentViewModel {
     }
 
     private func autoPilotFolder(_ tab: ScriptTab?) -> String {
-        guard let tab, !tab.projectFolder.isEmpty else { return projectFolder }
-        return Self.resolvedWorkingDirectory(tab.projectFolder)
+        guard let tab else { return projectFolder }
+        return tab.projectFolder.isEmpty ? "" : Self.resolvedWorkingDirectory(tab.projectFolder)
     }
 
     /// Per-tab key for `.agent/tabs/<key>/` and the registry: "main" or the tab's short id.
