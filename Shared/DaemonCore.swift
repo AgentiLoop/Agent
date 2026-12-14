@@ -85,8 +85,16 @@ enum DaemonCore {
         var env = ProcessInfo.processInfo.environment
         env["CLICOLOR_FORCE"] = "1"
         env["TERM"] = env["TERM"] ?? "xterm-256color"
-        let extraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        env["PATH"] = extraPaths + ":" + (env["PATH"] ?? "")
+        if auditCategory == .launchDaemon {
+            // Root daemon: system-owned folders only. Homebrew folders
+            // (/opt/homebrew/bin, /usr/local/bin) are user-writable, so a
+            // planted binary there would run as root (CWE-427). Root commands
+            // that need Homebrew tools must use absolute paths.
+            env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        } else {
+            let extraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+            env["PATH"] = extraPaths + ":" + (env["PATH"] ?? "")
+        }
         if !workingDirectory.isEmpty {
             env["PWD"] = workingDirectory
         }
