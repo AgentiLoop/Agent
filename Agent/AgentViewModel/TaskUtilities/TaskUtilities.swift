@@ -179,9 +179,12 @@ extension AgentViewModel {
             """
             :
             """
-            [NEW TASK — Do ONLY what is asked below. Ignore all previous \
-            task history. When done, call done(summary:"...") immediately. \
-            Do NOT continue with unrelated work.]
+            [CURRENT REQUEST — Do ONLY what the user asks below. Use relevant \
+            conversation history to understand follow-ups. If the user asks to \
+            continue, resume the established task from its latest progress; do not \
+            ask them to restate it when the context is available. If the user changes \
+            topics, follow the new request without continuing unrelated work. \
+            When done, call done(summary:"...") immediately.]
             """
         return taskHeader + folderPrefix + configPrefix
     }
