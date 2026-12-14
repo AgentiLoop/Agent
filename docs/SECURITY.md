@@ -124,3 +124,17 @@ All tool execution flows through the app's `dispatchTool()` layer — the LLM ne
 4. The LLM summarizes the real result
 
 The LLM cannot fabricate tool outputs because it never controls what `tool_result` contains — the app does.
+## Security Advisories
+
+### 2026-12-14 — Launch Daemon searched user-writable Homebrew folders first (CWE-427)
+
+| | |
+|---|---|
+| **Reported by** | @arhuman (KwalitAI) — thank you! |
+| **Severity** | High — CVSS:3.1/AV:L/AC:L/PR:L/UI:R/S:U/C:H/I:H/A:H (7.3) |
+| **Affected** | 1.0.50.136 through 1.1.107.307 |
+| **Fixed in** | 1.1.108.308 (commit `577d173`) |
+
+**Issue:** AgentHelper, the root Launch Daemon behind `execute_daemon_command`, ran every command through `/bin/zsh -c` with a `PATH` that began with `/opt/homebrew/bin` and `/usr/local/bin`. Homebrew makes those folders writable by the user who installed it, so any process already running as that user could drop an executable named like a common command (`git`, `ls`, `cat`, …) there, and the next root command using that name would run it as root — local privilege escalation with no password prompt.
+
+**Resolution:** `DaemonCore.execute` (`Shared/DaemonCore.swift`) now sets `PATH` to `/usr/bin:/bin:/usr/sbin:/sbin` when running in the Launch Daemon (`auditCategory == .launchDaemon`), with no inherited entries and no user-writable folders. Root commands that need Homebrew tools must call them by absolute path, so the choice is explicit in the audit log. The user-level Launch Agent (AgentUser) keeps its existing `PATH`, since PATH order there does not change privileges.
