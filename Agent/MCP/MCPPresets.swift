@@ -133,6 +133,21 @@ enum MCPPresets {
             MCPServerConfig(name: "Linear", url: "https://mcp.linear.app/mcp")
         },
         MCPPreset(
+            id: "aimlapi",
+            menuLabel: "AI/ML API — 10,000+ AI Tools & Models",
+            keywords: ["aimlapi", "aiml"],
+            secrets: [
+                MCPSecretField(
+                    target: .header("Authorization", prefix: "Bearer "),
+                    label: "AI/ML API Key",
+                    help: "aimlapi.com/app/keys. Model lookups and account checks are free; generation, chat, embeddings and tool runs are billed pay-as-you-go to your AI/ML API account"
+                ),
+            ],
+            oauthURL: "https://mcp.aimlapi.com/mcp"
+        ) {
+            MCPServerConfig(name: "AIMLAPI", url: "https://mcp.aimlapi.com/mcp")
+        },
+        MCPPreset(
             id: "github",
             menuLabel: "GitHub — Repos, Issues & Pull Requests",
             keywords: ["github", "gh"],
