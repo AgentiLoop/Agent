@@ -11,8 +11,6 @@
 [![macOS 14.6+](https://img.shields.io/badge/macOS-14.6+-green?style=for-the-badge)](https://github.com/apple)
 [![Swift 6.4](https://img.shields.io/badge/Swift-6.4-orange?style=for-the-badge)](https://www.swift.org)
 
-<a href="https://launchnest.io/p/agentiloop-agent" target="_blank"><img src="https://launchnest.io/badge/agentiloop-agent.svg?variant=featured" alt="AgentiLoop Agent! on LaunchNest" width="220" height="56" /></a>
-
 > ⭐ **If Agent! saves you time, please [star the repo](https://github.com/AgentiLoop/Agent/stargazers).** Stars help other Mac users find a free, native, open-source AI agent — and keep the project going.
 
 ## README Translations
