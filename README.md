@@ -15,11 +15,6 @@
 
 > ⭐ **If Agent! saves you time, please [star the repo](https://github.com/AgentiLoop/Agent/stargazers).** Stars help other Mac users find a free, native, open-source AI agent — and keep the project going.
 
-*Built by AgentiLoop Agent! for Mac. Yes, the agent wrote its own little siblings.* 🤖✨ **v0.0.10 is out:** a bigger toolbox — glob/grep search, web_fetch, todos, AGENTS.md, /undo, custom slash commands and --json. Download it today!
-
-<a href="https://github.com/AgentiLoop/AgentiLoopCLI"><img src="docs/agentiloop-rust-cli-button.svg" width="222" height="44" alt="Rust CLI on GitHub" /></a>
-<a href="https://github.com/AgentiLoop/AgentiLoopGo"><img src="docs/agentiloop-go-cli-button.svg" width="212" height="44" alt="Go CLI on GitHub" /></a>
-
 ## README Translations
 
 [English](README.md) · [Español](readme/README_es.md) · [Français](readme/README_fr.md) · [Deutsch](readme/README_de.md) · [中文 (简体)](readme/README_zh.md) · [Русский](readme/README_ru.md) · [한국어](readme/README_ko.md) · [日本語](readme/README_ja.md)
