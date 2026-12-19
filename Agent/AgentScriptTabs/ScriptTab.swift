@@ -422,9 +422,12 @@ final class ScriptTab: Identifiable {
             llmStreamingStarted = true
             llmStreamBuffer = ""
             // Archive the previous response as a page so the user can paginate back to it.
+            // Don't reset llmOutputPageIndex here: if the user has paged backward to an
+            // earlier response, archiving the latest one doesn't move their page (indices
+            // into llmOutputPages are stable across appends) — only a fresh task
+            // (TabTask.swift) should snap the pager back to the live page.
             let previous = rawLLMOutput.trimmingCharacters(in: .whitespacesAndNewlines)
             if !previous.isEmpty { llmOutputPages.append(rawLLMOutput) }
-            llmOutputPageIndex = nil
             rawLLMOutput = "[\(AgentViewModel.timestampFormatter.string(from: Date()))] "
             // Avatar tabs keep the words spoken so far; the voice may still be mid-reply.
             if !isAvatarTab { displayedLLMOutput = "" }

@@ -645,9 +645,12 @@ extension AgentViewModel {
         guard isRunning else { return }
         if !streamingTextStarted {
             // Archive the previous response as a page so the user can paginate back to it.
+            // Don't reset llmOutputPageIndex here: if the user has paged backward to an
+            // earlier response, archiving the latest one doesn't move their page (indices
+            // into llmOutputPages are stable across appends) — only a fresh task
+            // (TaskExecution.swift) should snap the pager back to the live page.
             let previous = rawLLMOutput.trimmingCharacters(in: .whitespacesAndNewlines)
             if !previous.isEmpty { llmOutputPages.append(rawLLMOutput) }
-            llmOutputPageIndex = nil
             rawLLMOutput = "[\(Self.timestampFormatter.string(from: Date()))] "
             displayedLLMOutput = ""
             dripDisplayIndex = 0
