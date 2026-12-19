@@ -161,6 +161,8 @@ final class WebSearchStatsStore {
     /// search history. "No results found for:" counts as success — the
     /// backend worked, the query just had no hits.
     func record(query: String, backend: WebSearchBackend, result: String, isFinal: Bool) {
+        // A cancelled request (task stopped) says nothing about the engine.
+        if Self.isCancellation(result) { return }
         var stats = backendStats[backend] ?? WebSearchBackendStats()
         if result.hasPrefix("Error:") {
             stats.errorCount += 1
@@ -312,11 +314,23 @@ final class WebSearchStatsStore {
         }
     }
 
+    /// True for an "Error: ... cancelled" result (URLSession cancellation).
+    static func isCancellation(_ result: String) -> Bool {
+        result.hasPrefix("Error:") && result.lowercased().hasSuffix("cancelled")
+    }
+
     private func load() {
         guard let data = try? Data(contentsOf: fileURL),
               let payload = try? JSONDecoder().decode(Persisted.self, from: data)
         else { return }
-        backendStats = payload.backendStats
+        backendStats = payload.backendStats.mapValues { s in
+            // Undo cancellations recorded as engine errors by older builds.
+            guard let e = s.lastError, Self.isCancellation("Error: " + e), s.errorCount > 0 else { return s }
+            var s = s
+            s.errorCount -= 1
+            s.lastError = nil
+            return s
+        }
         lastBackend = payload.lastBackend
         lastSearchDate = payload.lastSearchDate
         // Drop old link-less OpenAI placeholders; they say nothing.
