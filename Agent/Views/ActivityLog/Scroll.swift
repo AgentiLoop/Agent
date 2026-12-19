@@ -65,6 +65,11 @@ extension ActivityLogView.Coordinator {
                 scrollView.reflectScrolledClipView(scrollView.contentView)
                 self.isProgrammaticScroll = false
                 self.userIsAtBottom = true
+                // Text may have grown (or layout settled) while animating — land on the true end
+                if let tv = scrollView.documentView as? NSTextView {
+                    let endY = max(0, tv.frame.height - scrollView.contentView.bounds.height)
+                    if abs(scrollView.contentView.bounds.origin.y - endY) > 0.5 { self.snapToEnd(tv) }
+                }
             }
         }
     }

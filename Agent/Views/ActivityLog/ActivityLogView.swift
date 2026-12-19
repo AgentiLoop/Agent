@@ -48,9 +48,14 @@ final class ArrowCursorTextView: NSTextView {
 final class BottomPinnedScrollView: NSScrollView {
     /// True when the log is following the bottom (the coordinator's `userIsAtBottom`).
     var shouldPinBottom: (() -> Bool)?
+    /// True while a resize is being applied — the coordinator's scroll observer ignores the
+    /// resulting bounds changes so a shrinking pane can't flip `userIsAtBottom` to false.
+    private(set) var isResizingSubviews = false
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         let pin = frame.height != oldSize.height && (shouldPinBottom?() ?? false)
+        isResizingSubviews = true
+        defer { isResizingSubviews = false }
         super.resizeSubviews(withOldSize: oldSize)
         guard pin, let doc = documentView else { return }
         let bottomY = max(0, (doc.frame.height - contentView.bounds.height).rounded(.up))
@@ -371,6 +376,7 @@ struct ActivityLogView: NSViewRepresentable {
                 MainActor.assumeIsolated {
                     guard let self, !self.scrollThrottled, let scrollView else { return }
                     guard !self.isProgrammaticScroll else { return }
+                    if (scrollView as? BottomPinnedScrollView)?.isResizingSubviews == true { return }
                     guard let textView = scrollView.documentView as? NSTextView else { return }
                     self.userIsAtBottom = self.isNearBottom(textView)
                     self.scrollThrottled = true
