@@ -367,7 +367,8 @@ struct ThinkingIndicatorView: View {
                             onPage: { delta in
                                 let next = currentPage + delta
                                 guard next >= 1, next <= pageCount else { return }
-                                let idx: Int? = next == pageCount ? nil : next - 1
+                                var idx: Int?
+                                if next != pageCount { idx = next - 1 }
                                 if let tab { tab.llmOutputPageIndex = idx } else { viewModel.llmOutputPageIndex = idx }
                             },
                             onDismiss: {
