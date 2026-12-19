@@ -16,6 +16,7 @@ extension CodingService {
         let home = defaultDir
         if path.hasPrefix(home) {
             let trimmed = String(path.dropFirst(home.count))
+            if trimmed.isEmpty { return "~" }
             return trimmed.hasPrefix("/") ? "~" + trimmed : "~/" + trimmed
         }
         return path
