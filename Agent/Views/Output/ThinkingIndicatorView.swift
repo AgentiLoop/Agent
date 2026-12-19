@@ -200,9 +200,67 @@ struct ThinkingIndicatorView: View {
         return viewModel.isThinking
     }
 
-    var body: some View {
+    @ViewBuilder private var queueLabel: some View {
+        let queued: Int = tab?.taskQueue.count ?? viewModel.mainTaskQueue.count
+        let queueColor: Color = highContrast ? Color.primary : Color.teal
+        if queued > 0 {
+            Text("+\(queued) queued")
+                .font(.caption)
+                .foregroundStyle(queueColor)
+        }
+    }
 
-        VStack(alignment: .leading, spacing: 0) {
+    @ViewBuilder private var contextBar: some View {
+        if lastInputTokens > 0 {
+                            // Last request's input = what the model actually saw; cumulative totals overcount by ~N turns.
+                            let used = lastInputTokens
+                            let rawFraction = min(Double(used) / Double(contextWindow), 1.0)
+                            let isRunning = viewModel.isRunning || (tab?.isLLMRunning ?? false)
+                            // Show 100% when task is done, actual usage while running
+                            let fraction: Double = !isRunning ? 1.0 : (rawFraction > 0.95 ? 1.0 : rawFraction)
+                            let barColor: Color = isRunning ? .green : .blue
+                            HStack(spacing: 4) {
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(Color.gray.opacity(highContrast ? 0.6 : 0.3))
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(barColor)
+                                            .frame(width: geo.size.width * fraction)
+                                    }
+                                }
+                                .frame(width: 40, height: 6)
+                                Text("\(Int(fraction * 100))%")
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(barColor)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Context usage")
+                            .accessibilityValue(
+                                "\(Int(fraction * 100)) percent, \(Self.fmtTokens(used)) of \(Self.fmtTokens(contextWindow))"
+                            )
+        }
+    }
+
+    private func pageChanged(_ delta: Int) {
+        let next = currentPage + delta
+        guard next >= 1, next <= pageCount else { return }
+        var idx: Int?
+        if next != pageCount { idx = next - 1 }
+        if let tab { tab.llmOutputPageIndex = idx } else { viewModel.llmOutputPageIndex = idx }
+    }
+
+    private var toolStepsExpandedBinding: Binding<Bool> {
+        Binding(
+            get: { tab?.toolStepsExpanded ?? viewModel.toolStepsExpanded },
+            set: { newValue in
+                if let tab { tab.toolStepsExpanded = newValue }
+                else { viewModel.toolStepsExpanded = newValue }
+            }
+        )
+    }
+
+    private var headerButton: some View {
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                     isExpanded.toggle()
@@ -230,15 +288,7 @@ struct ThinkingIndicatorView: View {
                     statusView
 
                     // Queue count
-                    if let t = tab, !t.taskQueue.isEmpty {
-                        Text("+\(t.taskQueue.count) queued")
-                            .font(.caption)
-                            .foregroundStyle(highContrast ? Color.primary : Color.teal)
-                    } else if tab == nil && !viewModel.mainTaskQueue.isEmpty {
-                        Text("+\(viewModel.mainTaskQueue.count) queued")
-                            .font(.caption)
-                            .foregroundStyle(highContrast ? Color.primary : Color.teal)
-                    }
+                    queueLabel
 
                     Spacer()
                 }
@@ -251,8 +301,9 @@ struct ThinkingIndicatorView: View {
             .accessibilityLabel("Task status")
             .accessibilityValue(accessibilityStatus)
             .accessibilityHint(isExpanded ? "Collapses details" : "Expands details")
+    }
 
-            if isExpanded {
+    private var detailsView: some View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         // LLM Output toggle
@@ -302,35 +353,7 @@ struct ThinkingIndicatorView: View {
                         .accessibilityValue("\(Self.fmtTokens(inputTokens)) in, \(Self.fmtTokens(outputTokens)) out")
 
                         // Context budget bar
-                        if lastInputTokens > 0 {
-                            // Last request's input = what the model actually saw; cumulative totals overcount by ~N turns.
-                            let used = lastInputTokens
-                            let rawFraction = min(Double(used) / Double(contextWindow), 1.0)
-                            let isRunning = viewModel.isRunning || (tab?.isLLMRunning ?? false)
-                            // Show 100% when task is done, actual usage while running
-                            let fraction: Double = !isRunning ? 1.0 : (rawFraction > 0.95 ? 1.0 : rawFraction)
-                            let barColor: Color = isRunning ? .green : .blue
-                            HStack(spacing: 4) {
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        RoundedRectangle(cornerRadius: 2)
-                                            .fill(Color.gray.opacity(highContrast ? 0.6 : 0.3))
-                                        RoundedRectangle(cornerRadius: 2)
-                                            .fill(barColor)
-                                            .frame(width: geo.size.width * fraction)
-                                    }
-                                }
-                                .frame(width: 40, height: 6)
-                                Text("\(Int(fraction * 100))%")
-                                    .font(.system(size: 9, design: .monospaced))
-                                    .foregroundStyle(barColor)
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Context usage")
-                            .accessibilityValue(
-                                "\(Int(fraction * 100)) percent, \(Self.fmtTokens(used)) of \(Self.fmtTokens(contextWindow))"
-                            )
-                        }
+                        contextBar
 
 
                         Spacer()
@@ -354,13 +377,7 @@ struct ThinkingIndicatorView: View {
                             showScanlines: viewModel.scanLinesEnabled,
                             pageIndex: currentPage,
                             pageCount: pageCount,
-                            onPage: { delta in
-                                let next = currentPage + delta
-                                guard next >= 1, next <= pageCount else { return }
-                                var idx: Int?
-                                if next != pageCount { idx = next - 1 }
-                                if let tab { tab.llmOutputPageIndex = idx } else { viewModel.llmOutputPageIndex = idx }
-                            },
+                            onPage: { delta in pageChanged(delta) },
                             onDismiss: {
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                                     showStreamText = false
@@ -373,13 +390,7 @@ struct ThinkingIndicatorView: View {
                     if !toolSteps.isEmpty {
                         ToolStepsView(
                             steps: toolSteps,
-                            isExpanded: Binding(
-                                get: { tab?.toolStepsExpanded ?? viewModel.toolStepsExpanded },
-                                set: { newValue in
-                                    if let tab { tab.toolStepsExpanded = newValue }
-                                    else { viewModel.toolStepsExpanded = newValue }
-                                }
-                            ),
+                            isExpanded: toolStepsExpandedBinding,
                             listHeight: Binding(
                                 get: { viewModel.toolStepsHeight },
                                 set: { viewModel.toolStepsHeight = $0 }
@@ -391,6 +402,13 @@ struct ThinkingIndicatorView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 5)
                 .transition(.opacity)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            headerButton
+            if isExpanded {
+                detailsView
             }
         }
         .background(colorScheme == .dark ? Color.clear : Color.white.opacity(0.53))
