@@ -452,11 +452,11 @@ struct ThinkingIndicatorView: View {
             tick += 1 // Just refresh UI — elapsed is computed from taskStartDate
             // Reduce Motion: show static "..." instead of cycling dots
             if reduceMotion { dots = "..."; return }
-            switch dots.count {
-            case 0: dots = "."
-            case 1: dots = ".."
-            case 2: dots = "..."
-            default: dots = ""
+            let n: Int = dots.count
+            if n >= 3 {
+                dots = ""
+            } else {
+                dots = String(repeating: ".", count: n + 1)
             }
         }
     }
