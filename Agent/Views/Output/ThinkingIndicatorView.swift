@@ -167,6 +167,39 @@ struct ThinkingIndicatorView: View {
         return "\(state), \(Self.formatElapsed(elapsed)) elapsed" + (queued > 0 ? ", \(queued) queued" : "")
     }
 
+    private func statusLabel(_ icon: String, _ iconColor: Color, _ label: String, _ color: Color) -> some View {
+        let text: String = label + dots
+        return HStack(spacing: 3) {
+            Image(systemName: icon).font(.caption).foregroundStyle(iconColor)
+            ShimmerText(text, color: color)
+        }
+    }
+
+    @ViewBuilder private var statusView: some View {
+        if !isActive {
+            Text("Done")
+                .font(.caption.bold())
+                .foregroundStyle(highContrast ? Color.primary : Color.readableGreen)
+        } else if isScriptOnly {
+            statusLabel("play.fill", .green, "Running", .readableGreen)
+        } else if isExecuting {
+            if viewModel.rootServiceActive {
+                statusLabel("lock.shield", .red, "Root", .readableRed)
+            } else {
+                statusLabel("terminal", .orange, "Executing", .readableOrange)
+            }
+        } else if isThinkingNow {
+            statusLabel("brain", .blue, "Thinking", .blue)
+        } else {
+            statusLabel("play.fill", .green, "Running", .readableGreen)
+        }
+    }
+
+    private var isThinkingNow: Bool {
+        if let tab { return tab.isLLMThinking }
+        return viewModel.isThinking
+    }
+
     var body: some View {
 
         VStack(alignment: .leading, spacing: 0) {
@@ -194,50 +227,7 @@ struct ThinkingIndicatorView: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(highContrast ? .primary : .secondary)
 
-                    if isActive {
-                        if isScriptOnly {
-                            HStack(spacing: 3) {
-                                Image(systemName: "play.fill").font(.caption).foregroundStyle(.green)
-                                ShimmerText("Running\(dots)", color: .readableGreen)
-                            }
-                        } else if isExecuting {
-                            if viewModel.rootServiceActive {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "lock.shield").font(.caption).foregroundStyle(.red)
-                                    ShimmerText("Root\(dots)", color: .readableRed)
-                                }
-                            } else if viewModel.userServiceActive {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "terminal").font(.caption).foregroundStyle(.orange)
-                                    ShimmerText("Executing\(dots)", color: .readableOrange)
-                                }
-                            } else {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "terminal").font(.caption).foregroundStyle(.orange)
-                                    ShimmerText("Executing\(dots)", color: .readableOrange)
-                                }
-                            }
-                        } else if let t = tab, t.isLLMThinking {
-                            HStack(spacing: 3) {
-                                Image(systemName: "brain").font(.caption).foregroundStyle(.blue)
-                                ShimmerText("Thinking\(dots)", color: .blue)
-                            }
-                        } else if tab == nil && viewModel.isThinking {
-                            HStack(spacing: 3) {
-                                Image(systemName: "brain").font(.caption).foregroundStyle(.blue)
-                                ShimmerText("Thinking\(dots)", color: .blue)
-                            }
-                        } else {
-                            HStack(spacing: 3) {
-                                Image(systemName: "play.fill").font(.caption).foregroundStyle(.green)
-                                ShimmerText("Running\(dots)", color: .readableGreen)
-                            }
-                        }
-                    } else {
-                        Text("Done")
-                            .font(.caption.bold())
-                            .foregroundStyle(highContrast ? Color.primary : Color.readableGreen)
-                    }
+                    statusView
 
                     // Queue count
                     if let t = tab, !t.taskQueue.isEmpty {
