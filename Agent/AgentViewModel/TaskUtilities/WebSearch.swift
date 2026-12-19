@@ -37,6 +37,9 @@ extension AgentViewModel {
             case .claude: result = "Error: Claude web search runs inside the Claude API"
             case .openAI: result = "Error: OpenAI web search runs inside the OpenAI API"
             }
+            // User cancelled the task mid-search: stop walking the chain and don't
+            // count the resulting "cancelled" errors against any search engine.
+            if Task.isCancelled { return ("Error: web search cancelled", backend) }
             let isFinal = !result.hasPrefix("Error:") || i == chain.count - 1
             await MainActor.run { WebSearchStatsStore.shared.record(query: query, backend: backend, result: result, isFinal: isFinal) }
             if isFinal { return (result, backend) }
