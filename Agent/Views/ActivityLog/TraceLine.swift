@@ -68,6 +68,7 @@ extension ActivityLogView.Coordinator {
                 break
             }
             let stop = b.substring(with: r.range(at: 5))
+            add("🎲 ", .labelColor)
             tag("TURN \(b.substring(with: r.range(at: 2)))", accent, accent.withAlphaComponent(0.16))
             add(b.substring(with: r.range(at: 1)), muted)
             add("  ·  ", sep)
