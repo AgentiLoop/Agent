@@ -45,41 +45,44 @@ extension ActivityLogView.Coordinator {
 
         add("[\(time)] ", muted)
 
+        // Restrained palette: neutral grays for structure, one blue accent for "what happens next",
+        // colour only for things that need attention (unusual stop, refusal, high risk).
+        let accent = NSColor.systemBlue
         switch marker {
         case "🧾 LLM ":
-            tag("LLM", .systemPurple)
+            tag("LLM", .labelColor)
             let b = body as NSString
             if let r = Self.receiptRx?.firstMatch(in: body, range: NSRange(location: 0, length: b.length)) {
                 let stop = b.substring(with: r.range(at: 4))
-                add("#\(b.substring(with: r.range(at: 2)))", .systemYellow, bold)
+                add("#\(b.substring(with: r.range(at: 2)))", .labelColor, bold)
+                add("  ", sep)
+                add(b.substring(with: r.range(at: 1)), muted)
                 add(" · ", sep)
-                add(b.substring(with: r.range(at: 1)), .systemCyan)
-                add(" · ", sep)
-                add(b.substring(with: r.range(at: 3)), .systemOrange)
+                add(b.substring(with: r.range(at: 3)), muted)
                 let normalStop = ["tool_use", "end_turn", "stop", "tool_calls"].contains(stop)
                 if !normalStop {
                     add(" · ", sep)
                     add(stop, .systemRed, bold)
                 }
-                add(" → ", sep)
-                add(b.substring(with: r.range(at: 5)), .systemGreen, bold)
+                add("  → ", sep)
+                add(b.substring(with: r.range(at: 5)), accent, bold)
             } else {
                 add(body, muted)
             }
         case "🔧 ":
             if body.hasPrefix("$ ") {
-                tag("$", .systemTeal)
+                tag("$", sep)
                 command(String(body.dropFirst(2)))
             } else {
-                tag("TOOL", .systemBlue)
+                tag("TOOL", sep)
                 let name = body.prefix { !"( :".contains($0) }
-                add(String(name), .systemTeal, bold)
+                add(String(name), accent, bold)
                 add(String(body.dropFirst(name.count)), muted)
             }
         case "🔒 Jev: ":
             let b = body as NSString
             guard let r = Self.jevRx?.firstMatch(in: body, range: NSRange(location: 0, length: b.length)) else {
-                tag("JEV", .systemIndigo)
+                tag("JEV", sep)
                 add(body, muted)
                 break
             }
@@ -91,21 +94,15 @@ extension ActivityLogView.Coordinator {
                 add(b.substring(with: r.range(at: 3)), .labelColor)
             } else {
                 // The command is already on the line above — only the verdict is news.
-                tag("JEV", .systemIndigo)
-                add("✓ \(pct)%", (Int(pct) ?? 0) >= 25 ? .systemOrange : .systemGreen)
+                tag("JEV", sep)
+                add("✓ \(pct)%", (Int(pct) ?? 0) >= 25 ? .systemOrange : muted)
             }
             add(meter, sep)
         case "🕐 ":
-            tag("TIME", .systemIndigo)
-            let parts = body.split(separator: " ")
-            if parts.count >= 2, let last = parts.last {
-                add(parts.dropLast().joined(separator: " ") + " ", muted)
-                add(String(last), .systemCyan)
-            } else {
-                add(body, muted)
-            }
+            tag("TIME", sep)
+            add(body, muted)
         default: // "├ [n/m] "
-            tag(ns.substring(with: m.range(at: 3)), .systemYellow)
+            tag(ns.substring(with: m.range(at: 3)), sep)
             command(body)
         }
         return out
