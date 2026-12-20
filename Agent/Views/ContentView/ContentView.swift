@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var showQuitConfirm = false
     @State private var showClearConfirm = false
     @State private var showNewTabSheet = false
+    @State private var showSwitchModelSheet = false
     @State private var showServices = false
     @State private var showAppleAIBanner = false
     @State private var showUserQuestion = false
@@ -198,6 +199,9 @@ struct ContentView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Are you sure you want to close the window and quit?")
+        }
+        .sheet(isPresented: $showSwitchModelSheet) {
+            NewMainTabSheet(viewModel: viewModel, switching: true)
         }
         .sheet(isPresented: $showNewTabSheet) {
             NewMainTabSheet(viewModel: viewModel)
@@ -581,7 +585,7 @@ struct ContentView: View {
         .menuFind, .menuNewTab, .menuCloseTab, .menuNextTab, .menuPrevTab,
         .menuClearAll, .menuClearLog, .menuClearLLM, .menuClearHistory,
         .menuClearTasks, .menuClearTokens, .menuToggleMessagesMonitor,
-        .menuFocusLog, .menuFocusTaskField
+        .menuFocusLog, .menuFocusTaskField, .menuSwitchModel
     ]
 
     func setupMenuObservers() {
@@ -652,6 +656,7 @@ struct ContentView: View {
             showSearch.toggle()
             if showSearch { isSearchFieldFocused = true } else { searchText = "" }
         case .menuNewTab: showNewTabSheet = true
+        case .menuSwitchModel: showSwitchModelSheet = true
         case .menuCloseTab:
             if let selId = viewModel.selectedTabId { viewModel.closeScriptTab(id: selId) }
         case .menuNextTab: nextTab(viewModel: viewModel)

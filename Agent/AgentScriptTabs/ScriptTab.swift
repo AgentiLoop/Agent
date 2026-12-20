@@ -48,7 +48,7 @@ func spokenTaskFinished(_ title: String, summary: String, error: String = "") ->
 @MainActor @Observable
 final class ScriptTab: Identifiable {
     let id: UUID
-    let scriptName: String
+    var scriptName: String
     var activityLog: String = ""
     var isRunning: Bool = true {
         didSet {

@@ -1,12 +1,15 @@
 import SwiftUI
 import AgentTools
 
-/// Sheet for creating a new main tab with a specific LLM provider and model.
+/// Sheet for creating a new main tab with a specific LLM provider and model,
+/// or (`switching`) for changing the selected tab's model — also while it is running.
 struct NewMainTabSheet: View {
     @Environment(\.colorSchemeContrast) private var contrast
     private var captionStyle: HierarchicalShapeStyle { contrast == .increased ? .primary : .secondary }
     @Bindable var viewModel: AgentViewModel
     @Environment(\.dismiss) private var dismiss
+    /// True when switching the selected tab's model instead of creating a tab.
+    let switching: Bool
 
     @State private var provider: APIProvider
     @State private var selectedModelId: String = ""
@@ -14,18 +17,20 @@ struct NewMainTabSheet: View {
     @AppStorage("newTabAvatar") private var avatar = false
     @AppStorage("newTabAutoPilot") private var autoPilot = false
 
-    init(viewModel: AgentViewModel) {
+    init(viewModel: AgentViewModel, switching: Bool = false) {
         self.viewModel = viewModel
+        self.switching = switching
         // Ensure we never start with foundationModel - it's not a selectable provider
-        let initialProvider = APIProvider.selectableProviders.contains(viewModel.selectedProvider)
-            ? viewModel.selectedProvider
+        let startProvider = switching ? Self.currentConfig(viewModel).provider : viewModel.selectedProvider
+        let initialProvider = APIProvider.selectableProviders.contains(startProvider)
+            ? startProvider
             : .ollama
         self._provider = State(initialValue: initialProvider)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New LLM Tab")
+            Text(switching ? "Switch Model" : "New LLM Tab")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
@@ -54,10 +59,15 @@ struct NewMainTabSheet: View {
             }
 
             // Avatar tab: talking face in a right pane
-            Toggle("Avatar", isOn: $avatar)
-                .help("Show a talking avatar in a right pane that speaks replies and listens")
-            Toggle("Default to Auto-Pilot (/auto)", isOn: $autoPilot)
-                .help("Every task typed in this tab starts an /auto session")
+            if !switching {
+                Toggle("Avatar", isOn: $avatar)
+                    .help("Show a talking avatar in a right pane that speaks replies and listens")
+                Toggle("Default to Auto-Pilot (/auto)", isOn: $autoPilot)
+                    .help("Every task typed in this tab starts an /auto session")
+            } else {
+                Text("Takes effect on the next turn, even if a task is running.")
+                    .font(.caption).foregroundStyle(captionStyle)
+            }
 
             // Validation message
             if !canCreate {
@@ -71,7 +81,13 @@ struct NewMainTabSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create Tab") {
+                Button(switching ? "Switch" : "Create Tab") {
+                    if switching {
+                        viewModel.switchModel(provider: provider, model: selectedModelId)
+                        announceForAccessibility("Switched to \(selectedModelId)")
+                        dismiss()
+                        return
+                    }
                     // Tab label uses the raw model ID so it matches whatever case the LLM provider
                     // publishes (e.g., "glm-5.1", "mistral-large-latest") — no formatting applied.
                     let config = LLMConfig(provider: provider, model: selectedModelId, displayName: selectedModelId)
@@ -229,8 +245,18 @@ struct NewMainTabSheet: View {
 
     /// The model the user last picked for this provider, falling back to the registry default.
     private func defaultModelId(for provider: APIProvider) -> String {
+        if switching {
+            let config = Self.currentConfig(viewModel)
+            if config.provider == provider, !config.model.isEmpty { return config.model }
+        }
         let current = viewModel.models[provider]
         return current.isEmpty ? provider.config.model : current
+    }
+
+    /// Provider/model the selected tab (or Main) is using right now.
+    private static func currentConfig(_ viewModel: AgentViewModel) -> (provider: APIProvider, model: String) {
+        if let tab = viewModel.selectedTab { return viewModel.resolvedLLMConfig(for: tab) }
+        return (viewModel.mainTabProvider, viewModel.globalModelForProvider(viewModel.mainTabProvider))
     }
 
     private func ensureModelsLoaded(for provider: APIProvider) {

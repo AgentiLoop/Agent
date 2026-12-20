@@ -90,6 +90,26 @@ extension AgentViewModel {
         return (mainTabProvider, globalModelForProvider(mainTabProvider))
     }
 
+    /// Switch the selected tab's LLM provider/model. Running tasks pick the change up on their next turn.
+    /// A tab with its own LLMConfig (or a script tab inheriting from one) switches that config;
+    /// otherwise Main's provider/model changes.
+    func switchModel(provider: APIProvider, model: String) {
+        var owner = selectedTab
+        if let tab = owner, tab.llmConfig == nil {
+            owner = tab.parentTabId.flatMap { self.tab(for: $0) }.flatMap { $0.llmConfig != nil ? $0 : nil }
+        }
+        if let tab = owner {
+            tab.llmConfig = LLMConfig(provider: provider, model: model, displayName: model)
+            tab.scriptName = model
+            if selectedProvider != provider { selectedProvider = provider }
+            persistScriptTabs()
+        } else {
+            models[provider] = model
+            mainTabProvider = provider
+            if selectedTabId == nil, selectedProvider != provider { selectedProvider = provider }
+        }
+    }
+
     /// Return the current global model ID for the given provider.
     func globalModelForProvider(_ provider: APIProvider) -> String {
         switch provider {

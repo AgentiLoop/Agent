@@ -229,6 +229,8 @@ extension AgentViewModel {
         let projectFolder = Self.resolvedWorkingDirectory(tab.projectFolder)
 
         var (provider, modelId) = resolvedLLMConfig(for: tab)
+        // Last config the user had selected — a difference means a live model switch (Cmd+Shift+T).
+        var lastSelected = (provider: provider, model: modelId)
         tab.appendLog("🧠 \(provider.displayName) / \(modelId)")
         tab.flush()
 
@@ -336,6 +338,26 @@ extension AgentViewModel {
                     Self.appendUserText(restored, to: &messages)
                     compactLog("🗂️ Re-attached goal/plan/edited files after compaction (\(restored.count) chars)")
                 }
+            }
+
+            // Live model switch: the user picked another model for this tab mid-task.
+            let selected = resolvedLLMConfig(for: tab)
+            if selected.provider != lastSelected.provider || selected.model != lastSelected.model {
+                lastSelected = (selected.provider, selected.model)
+                provider = selected.provider
+                modelId = selected.model
+                ensureContextWindowKnown(for: provider, model: modelId)
+                compactionState = CompactionState(contextWindow: contextWindow(for: provider, model: modelId), maxTokens: mt)
+                services = buildLLMServiceBundle(
+                    provider: provider,
+                    modelName: modelId,
+                    historyContext: tabHistoryContext,
+                    projectFolder: projectFolder,
+                    maxTokens: mt
+                )
+                tab.appendLog("🔀 Switched to \(provider.displayName) / \(modelId)")
+                tab.flush()
+                timeoutRetryCount = 0
             }
 
             do {

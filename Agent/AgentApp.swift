@@ -54,6 +54,7 @@ extension Notification.Name {
     static let menuFind = Notification.Name("menuFind")
     static let menuNewTab = Notification.Name("menuNewTab")
     static let menuCloseTab = Notification.Name("menuCloseTab")
+    static let menuSwitchModel = Notification.Name("menuSwitchModel")
     static let menuNextTab = Notification.Name("menuNextTab")
     static let menuPrevTab = Notification.Name("menuPrevTab")
     static let menuClearAll = Notification.Name("menuClearAll")
@@ -298,6 +299,8 @@ struct AgentApp: App {
                     .keyboardShortcut("t", modifiers: .command)
                 Button("Close Tab") { post(.menuCloseTab) }
                     .keyboardShortcut("w", modifiers: .command)
+                Button("Switch Model…") { post(.menuSwitchModel) }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
                 Divider()
                 Button("Next Tab") { post(.menuNextTab) }
                     .keyboardShortcut("]", modifiers: .command)

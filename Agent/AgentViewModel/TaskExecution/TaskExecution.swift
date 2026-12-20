@@ -82,6 +82,8 @@ extension AgentViewModel {
         let historyContext = ChatHistoryStore.shared.buildLLMContext(
             recentFullTasks: lastTaskMessages.isEmpty ? 1 : 0)
         var (provider, modelName, isVision) = resolveInitialProviderConfig()
+        // Last Main selection — a difference means a live model switch (Cmd+Shift+T / Settings).
+        var lastSelected = (provider: mainTabProvider, model: globalModelForProvider(mainTabProvider))
         // Defer the "🧠 provider/model" log line until AFTER triage has run and we know we're actually going to the
         // cloud LLM. Logging it up-front (the previous behavior) made the activity log misleading when Apple AI handled the request locally — users saw both "🧠 Z.ai/glm-5.1" and "🍎 Opened Photo Booth and took a photo" for the same task even though the cloud LLM never ran.
         let displayModel = modelDisplayName(provider: provider, modelId: modelName)
@@ -271,6 +273,27 @@ extension AgentViewModel {
                     Self.appendUserText(restored, to: &messages)
                     compactLog("🗂️ Re-attached goal/plan/edited files after compaction (\(restored.count) chars)")
                 }
+            }
+
+            // Live model switch: the user picked another model for Main mid-task.
+            let selected = (provider: mainTabProvider, model: globalModelForProvider(mainTabProvider))
+            if selected.provider != lastSelected.provider || selected.model != lastSelected.model {
+                lastSelected = selected
+                provider = selected.provider
+                modelName = selected.model
+                isVision = resolveVision(provider: provider, modelName: modelName)
+                ensureContextWindowKnown(for: provider, model: modelName)
+                compactionState = CompactionState(contextWindow: contextWindow(for: provider, model: modelName), maxTokens: mt)
+                services = buildLLMServiceBundle(
+                    provider: provider,
+                    modelName: modelName,
+                    isVision: isVision,
+                    historyContext: historyContext,
+                    maxTokens: mt
+                )
+                appendLog("🔀 Switched to \(provider.displayName) / \(modelName)")
+                flushLog()
+                timeoutRetryCount = 0
             }
 
             do {
