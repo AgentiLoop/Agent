@@ -17,6 +17,13 @@ extension ActivityLogView.Coordinator {
     nonisolated static let jevRx = try? NSRegularExpression(
         pattern: #"^(\d+)% destructive — (allowed|REFUSED): (.*?)( \([^()]*\d+ in / \d+ out\))?$"#
     )
+    /// A line that opens a new visual block: an LLM turn receipt or a new task banner.
+    nonisolated static func startsLogGroup(_ line: String) -> Bool {
+        guard line.hasPrefix("["), line.count > 11 else { return false }
+        let body = line.dropFirst(11)
+        return body.hasPrefix("🧾 LLM ") || body.hasPrefix("--- New Task ---")
+    }
+
     nonisolated func renderTraceLine(_ line: String) -> NSAttributedString? {
         let ns = line as NSString
         guard let m = Self.traceRx?.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
@@ -36,7 +43,7 @@ extension ActivityLogView.Coordinator {
             out.append(CodeBlockHighlighter.highlight(code: cmd, language: "bash", font: font))
         }
 
-        add("\(time) ", muted)
+        add("[\(time)] ", muted)
 
         switch marker {
         case "🧾 LLM ":

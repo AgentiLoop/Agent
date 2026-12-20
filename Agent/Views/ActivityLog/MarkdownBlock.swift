@@ -314,6 +314,14 @@ extension ActivityLogView.Coordinator {
                 }
             }
 
+            // Each LLM turn / new task gets a blank line above it, even when the stored
+            // text lacks one (history restore drops the blank lines prepareLogBuffer adds).
+            if i > 0, !lines[i - 1].trimmingCharacters(in: .whitespaces).isEmpty,
+               Self.startsLogGroup(lines[i])
+            {
+                result.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+            }
+
             // Regular line
             result.append(renderMarkdownLine(lines[i]))
             if i < lines.count - 1 {
