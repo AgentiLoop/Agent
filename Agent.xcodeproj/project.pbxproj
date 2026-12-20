@@ -268,6 +268,7 @@
 		AC980D9D4292071FF1F97B65 /* WebSearchStatsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBBD204017DE8382B6417B7 /* WebSearchStatsStore.swift */; };
 		17EE0F95381AB4E56BB4888A /* TaskBannerTabIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE602E5EB893662EE62ACD9 /* TaskBannerTabIsolationTests.swift */; };
 		7A1B0F95381AB4E56BB4D001 /* TabFolderIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B02E5EB893662EE62D002 /* TabFolderIsolationTests.swift */; };
+		AF4241D91ECB23141D5CFC33 /* TraceLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC9AAB521C605FCB9C04160 /* TraceLine.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -568,6 +569,7 @@
 		0CBBD204017DE8382B6417B7 /* WebSearchStatsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebSearchStatsStore.swift"; sourceTree = "<group>"; };
 		1BE602E5EB893662EE62ACD9 /* TaskBannerTabIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaskBannerTabIsolationTests.swift"; sourceTree = "<group>"; };
 		7A1B02E5EB893662EE62D002 /* TabFolderIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TabFolderIsolationTests.swift"; sourceTree = "<group>"; };
+		5EC9AAB521C605FCB9C04160 /* TraceLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TraceLine.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -835,7 +837,8 @@
 				ALE0000000000000000004 /* Scroll.swift */,
 				ALE0000000000000000006 /* Search.swift */,
 				ALE0000000000000000002 /* Update.swift */,
-			);
+							5EC9AAB521C605FCB9C04160 /* TraceLine.swift */,
+);
 			path = ActivityLog;
 			sourceTree = "<group>";
 		};
@@ -1582,6 +1585,7 @@
 				8BA89B9E806769987A9E3D87 /* UserAuthGate.swift in Sources */,
 							82BC600665F18A6238A79B59 /* WebSearchSettingsView.swift in Sources */,
 				AC980D9D4292071FF1F97B65 /* WebSearchStatsStore.swift in Sources */,
+				AF4241D91ECB23141D5CFC33 /* TraceLine.swift in Sources */,
 );
 			runOnlyForDeploymentPostprocessing = 0;
 		};

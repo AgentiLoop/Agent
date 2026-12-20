@@ -503,6 +503,11 @@ extension ActivityLogView.Coordinator {
             return result
         }
 
+        // Agent trace lines (LLM receipt, tool calls, Jev, timings) — tag column + hanging indent
+        if line.hasPrefix("["), let trace = renderTraceLine(line) {
+            return trace
+        }
+
         // Activity log output (timestamps, grep results) — bypass markdown parser but still linkify URLs
         if let highlighted = CodeBlockHighlighter.highlightActivityLogLine(line: line, font: font) {
             return linkifyURLs(highlighted)
