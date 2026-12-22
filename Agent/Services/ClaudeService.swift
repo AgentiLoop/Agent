@@ -194,6 +194,40 @@ final class ClaudeService {
         }
     }
 
+    /// A server-side tool call (`server_tool_use`, e.g. web_search) and its
+    /// `*_tool_result` live in the SAME assistant message. A turn cut off between
+    /// the two (pause_turn, max_tokens, dropped stream) records the call alone, and
+    /// Anthropic then 400s on every later request ("`web_search` tool use … was
+    /// found without a corresponding `web_search_tool_result` block"), which bricks
+    /// the conversation. Drop the unpaired half so the history replays.
+    nonisolated static func strippingUnpairedServerToolBlocks(_ messages: [[String: Any]]) -> [[String: Any]] {
+        messages.compactMap { message in
+            guard (message["role"] as? String) == "assistant",
+                  let blocks = message["content"] as? [[String: Any]] else { return message }
+            func isServerResult(_ block: [String: Any]) -> Bool {
+                guard let type = block["type"] as? String else { return false }
+                return type != "tool_result" && type.hasSuffix("_tool_result")
+            }
+            let useIds = Set(blocks.compactMap { $0["type"] as? String == "server_tool_use" ? $0["id"] as? String : nil })
+            let resultIds = Set(blocks.compactMap { isServerResult($0) ? $0["tool_use_id"] as? String : nil })
+            guard useIds != resultIds else { return message }
+            let kept = blocks.filter { block in
+                if block["type"] as? String == "server_tool_use" {
+                    return (block["id"] as? String).map(resultIds.contains) ?? false
+                }
+                if isServerResult(block) {
+                    return (block["tool_use_id"] as? String).map(useIds.contains) ?? false
+                }
+                return true
+            }
+            // Only thinking left → the turn carried nothing replayable; drop it.
+            guard kept.contains(where: { !["thinking", "redacted_thinking"].contains($0["type"] as? String ?? "") }) else { return nil }
+            var cleaned = message
+            cleaned["content"] = kept
+            return cleaned
+        }
+    }
+
     /// 
 
     /// Strip orphan `tool_result` blocks (no matching `tool_use` in the prior
@@ -403,7 +437,7 @@ final class ClaudeService {
             // No "temperature" — newer Claude models reject it (400 "deprecated"),
             // and sendStreaming() already omits it.
             "system": systemBlock,
-            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))
+            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls))))))
         ]
         // Skip tools only for actual localhost servers (LM Studio's Claude-compat
         // mode often mis-handles native Anthropic tool format). Remote
@@ -602,7 +636,7 @@ final class ClaudeService {
             "model": model,
             "max_tokens": maxTokens > 0 ? maxTokens : 16384,
             "system": systemBlock,
-            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls))))),
+            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))),
             "stream": true
         ]
         if !isLocalhostEndpoint {
