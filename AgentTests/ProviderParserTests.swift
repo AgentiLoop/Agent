@@ -320,3 +320,49 @@ struct OpenAIToolCallParsingTests {
         #expect(!OpenAIToolCallParsing.isToolCallJSON(#"[{"name":"git","arguments":{}}]"#))
     }
 }
+
+// MARK: - Claude pause_turn
+
+@Suite("ClaudeService pause_turn")
+@MainActor
+struct ClaudePauseTurnTests {
+    private let call: [String: Any] = ["type": "server_tool_use", "id": "srv1", "name": "web_search", "input": ["query": "x"]]
+    private let result: [String: Any] = ["type": "web_search_tool_result", "tool_use_id": "srv1", "content": [[String: Any]]()]
+
+    @Test("a paused turn is re-sent as received and merged into one reply")
+    func resumesAndMerges() async throws {
+        var sent: [[[String: Any]]] = []
+        let reply = try await ClaudeService.resumingPausedTurns { paused in
+            sent.append(paused)
+            return sent.count == 1
+                ? ([call], "pause_turn", 10, 3)
+                : ([result, ["type": "text", "text": "found"]], "end_turn", 20, 4)
+        }
+        #expect(sent.count == 2)
+        #expect(sent[0].isEmpty)
+        #expect(sent[1].map { $0["id"] as? String } == ["srv1"])
+        #expect(reply.content.map { $0["type"] as? String } == ["server_tool_use", "web_search_tool_result", "text"])
+        #expect(reply.stopReason == "end_turn")
+        #expect(reply.inputTokens == 20)
+        #expect(reply.outputTokens == 7)
+        let history: [[String: Any]] = [["role": "assistant", "content": reply.content]]
+        let kept = ClaudeService.strippingUnpairedServerToolBlocks(history)
+        #expect((kept.first?["content"] as? [[String: Any]])?.count == 3)
+    }
+
+    @Test("resuming is capped, and skipped for other stops, client tools and empty turns")
+    func bounded() async throws {
+        func requests(_ content: [[String: Any]], _ stop: String) async throws -> Int {
+            var count = 0
+            _ = try await ClaudeService.resumingPausedTurns { _ in
+                count += 1
+                return (content, stop, 1, 1)
+            }
+            return count
+        }
+        #expect(try await requests([call], "pause_turn") == 1 + ClaudeService.maxPauseResumes)
+        #expect(try await requests([call], "end_turn") == 1)
+        #expect(try await requests([["type": "tool_use", "id": "t1", "name": "git"]], "pause_turn") == 1)
+        #expect(try await requests([], "pause_turn") == 1)
+    }
+}

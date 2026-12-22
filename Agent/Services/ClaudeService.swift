@@ -416,12 +416,50 @@ final class ClaudeService {
         return statusCode == 400 && message.contains("prefix_mismatch_behavior")
     }
 
+    typealias Reply = (content: [[String: Any]], stopReason: String, inputTokens: Int, outputTokens: Int)
+
+    /// Max times one turn is resumed after `pause_turn`.
+    nonisolated static let maxPauseResumes = 5
+
+    /// The paused assistant turn, sent back exactly as received. An unpaired
+    /// trailing `server_tool_use` is legal here: the API runs it on resume.
+    nonisolated static func pausedTurnMessages(_ paused: [[String: Any]]) -> [[String: Any]] {
+        paused.isEmpty ? [] : [["role": "assistant", "content": paused]]
+    }
+
+    /// `pause_turn` means the API stopped a long server-tool turn part-way.
+    /// Re-send with the partial turn until it finishes, and return one merged
+    /// reply so a search call and its result land in the same assistant message.
+    /// Input tokens are the last request's: callers use them as context size.
+    static func resumingPausedTurns(_ request: @MainActor (_ paused: [[String: Any]]) async throws -> Reply) async throws -> Reply {
+        var reply = try await request([])
+        var resumes = 0
+        while reply.stopReason == "pause_turn", resumes < maxPauseResumes, !reply.content.isEmpty,
+              !reply.content.contains(where: { $0["type"] as? String == "tool_use" })
+        {
+            try Task.checkCancellation()
+            resumes += 1
+            AuditLog.log(.api, "[ClaudeService] pause_turn — resuming (\(resumes)/\(maxPauseResumes))")
+            let next = try await request(reply.content)
+            reply = (reply.content + next.content, next.stopReason, next.inputTokens, reply.outputTokens + next.outputTokens)
+        }
+        return reply
+    }
+
     func send(
         messages: [[String: Any]],
         activeGroups: Set<String>? = nil
-    ) async throws
-        -> (content: [[String: Any]], stopReason: String, inputTokens: Int, outputTokens: Int)
-    {
+    ) async throws -> Reply {
+        try await Self.resumingPausedTurns { paused in
+            try await self.sendOnce(messages: messages, paused: paused, activeGroups: activeGroups)
+        }
+    }
+
+    private func sendOnce(
+        messages: [[String: Any]],
+        paused: [[String: Any]],
+        activeGroups: Set<String>?
+    ) async throws -> Reply {
         guard isLocalEndpoint || !apiKey.isEmpty else { throw AgentError.noAPIKey }
         await Self.enforceRateLimit()
 
@@ -437,7 +475,7 @@ final class ClaudeService {
             // No "temperature" — newer Claude models reject it (400 "deprecated"),
             // and sendStreaming() already omits it.
             "system": systemBlock,
-            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls))))))
+            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))) + Self.pausedTurnMessages(paused)
         ]
         // Skip tools only for actual localhost servers (LM Studio's Claude-compat
         // mode often mis-handles native Anthropic tool format). Remote
@@ -465,7 +503,7 @@ final class ClaudeService {
             )
         } catch let error where Self.isThinkingBindingError(error) && !dropsMismatchedThinking {
             Self.bindingMismatchModels.insert(model)
-            return try await send(messages: messages, activeGroups: activeGroups)
+            return try await sendOnce(messages: messages, paused: paused, activeGroups: activeGroups)
         }
     }
 
@@ -622,7 +660,27 @@ final class ClaudeService {
         onToolUse: ToolUseHook? = nil,
         onDoneSummary: (@Sendable (String, Bool) -> Void)? = nil,
         onTextDelta: @escaping @Sendable (String) -> Void
-    ) async throws -> (content: [[String: Any]], stopReason: String, inputTokens: Int, outputTokens: Int) {
+    ) async throws -> Reply {
+        try await Self.resumingPausedTurns { paused in
+            try await self.sendStreamingOnce(
+                messages: messages,
+                paused: paused,
+                activeGroups: activeGroups,
+                onToolUse: onToolUse,
+                onDoneSummary: onDoneSummary,
+                onTextDelta: onTextDelta
+            )
+        }
+    }
+
+    private func sendStreamingOnce(
+        messages: [[String: Any]],
+        paused: [[String: Any]],
+        activeGroups: Set<String>?,
+        onToolUse: ToolUseHook?,
+        onDoneSummary: (@Sendable (String, Bool) -> Void)?,
+        onTextDelta: @escaping @Sendable (String) -> Void
+    ) async throws -> Reply {
         guard isLocalEndpoint || !apiKey.isEmpty else { throw AgentError.noAPIKey }
         await Self.enforceRateLimit()
 
@@ -636,7 +694,7 @@ final class ClaudeService {
             "model": model,
             "max_tokens": maxTokens > 0 ? maxTokens : 16384,
             "system": systemBlock,
-            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))),
+            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))) + Self.pausedTurnMessages(paused),
             "stream": true
         ]
         if !isLocalhostEndpoint {
@@ -665,8 +723,9 @@ final class ClaudeService {
         } catch let error where Self.isThinkingBindingError(error) && !dropsMismatchedThinking {
             // The 400 arrives before any stream event, so nothing was emitted yet.
             Self.bindingMismatchModels.insert(model)
-            return try await sendStreaming(
+            return try await sendStreamingOnce(
                 messages: messages,
+                paused: paused,
                 activeGroups: activeGroups,
                 onToolUse: onToolUse,
                 onDoneSummary: onDoneSummary,
