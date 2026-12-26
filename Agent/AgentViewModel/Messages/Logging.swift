@@ -361,7 +361,7 @@ extension AgentViewModel {
             guard let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil),
                   let pngData = pngEncode(cgImage)
             else { return nil }
-            return EncodedImage(base64: pngData.base64EncodedString(), pngData: pngData, width: w, height: h)
+            return fittedImage(pngData, width: w, height: h)
         }
 
         // Image I/O thumbnail — Apple's optimized high-quality downscaler.
@@ -377,11 +377,18 @@ extension AgentViewModel {
         guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, opts as CFDictionary),
               let pngData = pngEncode(thumb)
         else { return nil }
+        return fittedImage(pngData, width: thumb.width, height: thumb.height)
+    }
+
+    /// Shrink further when the PNG is over Claude's 10 MB per-image cap.
+    private static nonisolated func fittedImage(_ pngData: Data, width: Int, height: Int) -> EncodedImage? {
+        guard let fitted = ClaudeService.pngFittingImageLimit(pngData) else { return nil }
+        let rep = fitted.count == pngData.count ? nil : NSBitmapImageRep(data: fitted)
         return EncodedImage(
-            base64: pngData.base64EncodedString(),
-            pngData: pngData,
-            width: thumb.width,
-            height: thumb.height
+            base64: fitted.base64EncodedString(),
+            pngData: fitted,
+            width: rep?.pixelsWide ?? width,
+            height: rep?.pixelsHigh ?? height
         )
     }
 

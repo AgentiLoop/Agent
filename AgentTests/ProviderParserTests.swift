@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 import Foundation
 @testable import Agent_
@@ -364,5 +365,74 @@ struct ClaudePauseTurnTests {
         #expect(try await requests([call], "end_turn") == 1)
         #expect(try await requests([["type": "tool_use", "id": "t1", "name": "git"]], "pause_turn") == 1)
         #expect(try await requests([], "pause_turn") == 1)
+    }
+}
+
+// MARK: - Claude history repair
+
+@Suite("ClaudeService history repair")
+struct ClaudeHistoryRepairTests {
+    /// Random pixels don't compress, so the PNG is about 4 bytes per pixel.
+    private func noisePNG(side: Int) throws -> Data {
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        arc4random_buf(&pixels, pixels.count)
+        for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
+        let provider = try #require(CGDataProvider(data: Data(pixels) as CFData))
+        let image = try #require(CGImage(
+            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ))
+        return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    private func image(_ base64: String) -> [String: Any] {
+        ["type": "image", "source": ["type": "base64", "media_type": "image/png", "data": base64]]
+    }
+
+    private func payload(_ block: [String: Any]?) -> String? {
+        (block?["source"] as? [String: Any])?["data"] as? String
+    }
+
+    @Test("images over 10 MB are shrunk under the cap, also inside tool results")
+    func shrinksOversizedImages() throws {
+        let big = try noisePNG(side: 1800).base64EncodedString()
+        #expect(big.utf8.count > ClaudeService.maxImageBase64Bytes)
+        let small = try noisePNG(side: 16).base64EncodedString()
+        let fixed = ClaudeService.shrinkingOversizedImages([
+            ["role": "user", "content": [["type": "text", "text": "look"], image(big), image(small)]],
+            ["role": "user", "content": [["type": "tool_result", "tool_use_id": "t1", "content": [image(big)]]]]
+        ])
+        let first = try #require(fixed[0]["content"] as? [[String: Any]])
+        let nested = try #require((fixed[1]["content"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])
+        for block in [first[1], nested[0]] {
+            let data = try #require(payload(block))
+            #expect(data.utf8.count <= ClaudeService.maxImageBase64Bytes)
+            let rep = try #require(Data(base64Encoded: data).flatMap(NSBitmapImageRep.init(data:)))
+            #expect(rep.pixelsWide > 1000)
+        }
+        #expect(payload(first[2]) == small)
+    }
+
+    @Test("an oversized image that can't be decoded becomes a text note")
+    func undecodableImage() throws {
+        let fixed = ClaudeService.shrinkingOversizedImages(
+            [["role": "user", "content": [image(String(repeating: "A", count: 400))]]], limit: 100
+        )
+        #expect((fixed[0]["content"] as? [[String: Any]])?.first?["type"] as? String == "text")
+    }
+
+    @Test("a web_search call without its result is dropped so the history replays")
+    func dropsUnpairedSearch() throws {
+        let call: [String: Any] = ["type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": ["query": "x"]]
+        let fixed = ClaudeService.strippingUnpairedServerToolBlocks([
+            ["role": "user", "content": "find x"],
+            ["role": "assistant", "content": [["type": "text", "text": "searching"], call]],
+            ["role": "user", "content": "go on"],
+            ["role": "assistant", "content": [call]]
+        ])
+        #expect(fixed.count == 3)
+        #expect((fixed[1]["content"] as? [[String: Any]])?.map { $0["type"] as? String } == ["text"])
     }
 }

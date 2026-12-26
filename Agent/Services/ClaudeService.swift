@@ -2,6 +2,7 @@ import AgentLLM
 import AgentAudit
 @preconcurrency import Foundation
 import AgentTools
+import ImageIO
 
 @MainActor
 final class ClaudeService {
@@ -229,6 +230,71 @@ final class ClaudeService {
     }
 
     /// 
+
+    /// Anthropic's per-image cap, measured on the base64 text (10 MB).
+    nonisolated static let maxImageBase64Bytes = 10_485_760
+
+    /// Scale a PNG down until its base64 form fits `limit`. Returns the data
+    /// unchanged when it already fits, nil when it can't be decoded.
+    nonisolated static func pngFittingImageLimit(_ data: Data, limit: Int = maxImageBase64Bytes) -> Data? {
+        func base64Size(_ d: Data) -> Int { (d.count + 2) / 3 * 4 }
+        guard base64Size(data) > limit else { return data }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        var edge = Double(max(width, height))
+        var size = base64Size(data)
+        while edge > 1 {
+            edge = max(1, (edge * min(0.9, (Double(limit) / Double(size)).squareRoot() * 0.95)).rounded(.down))
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(edge),
+                kCGImageSourceCreateThumbnailWithTransform: true
+            ]
+            let output = NSMutableData()
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                  let destination = CGImageDestinationCreateWithData(output, "public.png" as CFString, 1, nil)
+            else { return nil }
+            CGImageDestinationAddImage(destination, image, nil)
+            guard CGImageDestinationFinalize(destination) else { return nil }
+            size = base64Size(output as Data)
+            if size <= limit { return output as Data }
+        }
+        return nil
+    }
+
+    /// An image over the cap 400s every request that replays it ("image exceeds
+    /// 10 MB maximum"), which bricks the conversation. Shrink such images, also
+    /// inside tool results; one that can't be decoded becomes a text note.
+    nonisolated static func shrinkingOversizedImages(_ messages: [[String: Any]], limit: Int = maxImageBase64Bytes) -> [[String: Any]] {
+        func fit(_ blocks: [[String: Any]]) -> [[String: Any]] {
+            blocks.map { block in
+                var fixed = block
+                if block["type"] as? String == "tool_result", let nested = block["content"] as? [[String: Any]] {
+                    fixed["content"] = fit(nested)
+                } else if block["type"] as? String == "image",
+                          var source = block["source"] as? [String: Any],
+                          let base64 = source["data"] as? String, base64.utf8.count > limit
+                {
+                    guard let data = Data(base64Encoded: base64), let png = pngFittingImageLimit(data, limit: limit) else {
+                        return ["type": "text", "text": "[image omitted — too large to send]"]
+                    }
+                    source["data"] = png.base64EncodedString()
+                    source["media_type"] = "image/png"
+                    fixed["source"] = source
+                }
+                return fixed
+            }
+        }
+        return messages.map { message in
+            guard let blocks = message["content"] as? [[String: Any]] else { return message }
+            var fixed = message
+            fixed["content"] = fit(blocks)
+            return fixed
+        }
+    }
 
     /// Strip orphan `tool_result` blocks (no matching `tool_use` in the prior
     /// assistant message). Anthropic returns 400 on these. Also drop user messages
@@ -475,7 +541,7 @@ final class ClaudeService {
             // No "temperature" — newer Claude models reject it (400 "deprecated"),
             // and sendStreaming() already omits it.
             "system": systemBlock,
-            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))) + Self.pausedTurnMessages(paused)
+            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(Self.shrinkingOversizedImages(messages), dropSigned: dropsMismatchedThinking && !usesBindingControls)))))) + Self.pausedTurnMessages(paused)
         ]
         // Skip tools only for actual localhost servers (LM Studio's Claude-compat
         // mode often mis-handles native Anthropic tool format). Remote
@@ -694,7 +760,7 @@ final class ClaudeService {
             "model": model,
             "max_tokens": maxTokens > 0 ? maxTokens : 16384,
             "system": systemBlock,
-            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(messages, dropSigned: dropsMismatchedThinking && !usesBindingControls)))))) + Self.pausedTurnMessages(paused),
+            "messages": withMessageCacheBreakpoint(repairOrphanToolUse(stripOrphanToolResults(Self.sanitizingToolUseNames(Self.strippingUnpairedServerToolBlocks(Self.removingUnsignedThinking(Self.shrinkingOversizedImages(messages), dropSigned: dropsMismatchedThinking && !usesBindingControls)))))) + Self.pausedTurnMessages(paused),
             "stream": true
         ]
         if !isLocalhostEndpoint {
