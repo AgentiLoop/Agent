@@ -179,7 +179,6 @@ extension AgentViewModel {
         )
         services.claude?.overrideSystemPrompt = criticSystemPrompt
         services.openAICompatible?.overrideSystemPrompt = criticSystemPrompt
-        services.museCode?.overrideSystemPrompt = criticSystemPrompt
         services.ollama?.overrideSystemPrompt = criticSystemPrompt
 
         let content: [[String: Any]]
@@ -187,8 +186,6 @@ extension AgentViewModel {
             content = try await claude.send(messages: messages).content
         } else if let openAI = services.openAICompatible {
             content = try await openAI.send(messages: messages).content
-        } else if let museCode = services.museCode {
-            content = try await museCode.send(messages: messages).content
         } else if let ollama = services.ollama {
             content = try await ollama.send(messages: messages).content
         } else if let codex = services.codex {

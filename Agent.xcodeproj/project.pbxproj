@@ -210,7 +210,6 @@
 		EAA08AAC2F7D549300D5998A /* AgentLLM in Frameworks */ = {isa = PBXBuildFile; productRef = EAA08AAB2F7D549300D5998A /* AgentLLM */; };
 		EAAI000000000000000001 /* AppleIntelligenceMediator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAAI000000000000000002 /* AppleIntelligenceMediator.swift */; };
 		EABA0FBD2F7B78DA005CCD6E /* ChatModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EABA0FBC2F7B78DA005CCD6E /* ChatModels.swift */; };
-		EA4D5E67A2C8B1F40D6E9751 /* MuseCodeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA4D5E67A2C8B1F40D6E9752 /* MuseCodeService.swift */; };
 		EAD4DB45DF56D6B65D2F3638 /* MuseCodeAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34C10699E27F443F76A01246 /* MuseCodeAuth.swift */; };
 		EAE1E7032F7BF5270079432C /* AgentTerminalNeo in Frameworks */ = {isa = PBXBuildFile; productRef = EAE1E7022F7BF5270079432C /* AgentTerminalNeo */; };
 		EAE1E7062F7BF5470079432C /* AgentTools in Frameworks */ = {isa = PBXBuildFile; productRef = EAE1E7052F7BF5470079432C /* AgentTools */; };
@@ -339,7 +338,6 @@
 		245995D0756C349D623788CC /* ProviderParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderParserTests.swift; sourceTree = "<group>"; };
 		2AFB0612717E44BF8818651B /* FileBackupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileBackupService.swift; sourceTree = "<group>"; };
 		30B5B0A497DFBC0701D649E8 /* GoalStateStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalStateStore.swift; sourceTree = "<group>"; };
-		EA4D5E67A2C8B1F40D6E9752 /* MuseCodeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseCodeService.swift; sourceTree = "<group>"; };
 		34C10699E27F443F76A01246 /* MuseCodeAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseCodeAuth.swift; sourceTree = "<group>"; };
 		36F91F429CF5F0CFBF5DF8D9 /* MCPOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPOAuth.swift; sourceTree = "<group>"; };
 		39A507049182BD42AD200EC6 /* ResponseCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponseCompletionTests.swift; sourceTree = "<group>"; };
@@ -1067,7 +1065,6 @@
 				BB5A29F2E735D900C78C575E /* PlanStateStore.swift */,
 				B73CC1C22C23AAC6CD8E7BD5 /* ToolErrorClassifier.swift */,
 				8E3E4963F88D06A0DD7CE08F /* FMServeService.swift */,
-				EA4D5E67A2C8B1F40D6E9752 /* MuseCodeService.swift */,
 				34C10699E27F443F76A01246 /* MuseCodeAuth.swift */,
 				497D797D93109F47164E36AF /* UserAuthGate.swift */,
 							0CBBD204017DE8382B6417B7 /* WebSearchStatsStore.swift */,
@@ -1578,7 +1575,6 @@
 				AB7853CF1FF649C48C631F51 /* Shared/ProcessTree.swift in Sources */,
 				094F03A9F6093F2CD32452B2 /* FMServeService.swift in Sources */,
 				F36A58D7738933627DF110BF /* LLMCommonSettingsView.swift in Sources */,
-				EA4D5E67A2C8B1F40D6E9751 /* MuseCodeService.swift in Sources */,
 				EAD4DB45DF56D6B65D2F3638 /* MuseCodeAuth.swift in Sources */,
 				5308F5C24BE347A2B172254E /* AutoPilot.swift in Sources */,
 				1EF9BFCFF2AAF0C07CE980C5 /* Views/Avatar/AvatarSpeaker.swift in Sources */,

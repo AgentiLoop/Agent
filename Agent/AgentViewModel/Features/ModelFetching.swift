@@ -214,29 +214,6 @@ extension AgentViewModel {
     }
 
 
-    /// Muse Code subscription models — served by the local `muse serve` host
-    /// (`model/list`), not the REST API, which the subscription key cannot call.
-    private func fetchMuseCodeModels() {
-        fetchingModels.insert(.museCode)
-        Task {
-            defer { fetchingModels.remove(.museCode) }
-            do {
-                let ids = try await MuseCodeService.fetchModelIDs()
-                guard !ids.isEmpty else {
-                    modelLists[.museCode] = []
-                    return
-                }
-                modelLists[.museCode] = ids.map { OpenAIModelInfo(id: $0, name: $0) }
-                if models[.museCode].isEmpty || !ids.contains(models[.museCode]) {
-                    models[.museCode] = ids.first ?? ""
-                }
-            } catch {
-                appendLog("Failed to fetch Muse Code models: \(error.localizedDescription)")
-                modelLists[.museCode] = []
-            }
-        }
-    }
-
     func fetchOpenRouterModels() {
         fetchingModels.insert(.openRouter)
         Task {
@@ -1111,13 +1088,10 @@ extension AgentViewModel {
             // Vibe key only works with *-latest models, not dated versions like devstral-small-2507
             fetchProviderModels(.vibe, defaults: [],
                 filter: { $0.filter { $0.id.lowercased().contains("devstral") && $0.id.contains("latest") } })
-        case .meta:
+        case .meta, .museCode:
             // /v1/models also lists image, voice and SAM models — keep only the chat models.
             fetchProviderModels(provider, defaults: [],
                 filter: { $0.filter { $0.id.lowercased().hasPrefix("muse-spark") } })
-        case .museCode:
-            // Subscription models are served by the local `muse serve` host, never the REST API.
-            fetchMuseCodeModels()
         case .openAI, .deepSeek, .gemini, .grok, .mistral, .miniMax, .fmServe, .fluxion, .theRouter:
             fetchProviderModels(provider, defaults: [])
         case .bigModel, .foundationModel: break
