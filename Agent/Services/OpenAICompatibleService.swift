@@ -583,9 +583,7 @@ final class OpenAICompatibleService {
         var inputItems = CodexService.buildInput(withFolderPrefix(messages))
         let flatTools = CodexService.buildTools(toolDefs, includeNative: false)
         if isMuseCode {
-            // Encrypted reasoning must round-trip with the tool calls it preceded,
-            // and replayed call names carry the namespace prefix again.
-            body["include"] = ["reasoning.encrypted_content"]
+            // Replayed call names carry the namespace prefix again.
             inputItems = museReplayInput(inputItems)
             if !flatTools.isEmpty {
                 body["tools"] = [[
