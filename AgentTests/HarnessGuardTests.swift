@@ -12,6 +12,32 @@ import Foundation
 @MainActor
 struct HarnessGuardTests {
 
+    // MARK: - Task history growth
+
+    @Test("Condensing task history over and over stays bounded and keeps the newest task")
+    func taskHistoryStaysBounded() {
+        var records: [TaskRecord] = []
+        for round in 0..<50 {
+            records += (0..<10).map {
+                TaskRecord(prompt: "task \(round)-\($0)", summary: String(repeating: "x", count: 500), commandsRun: [])
+            }
+            records = [TaskHistory.condensed(records)]
+            #expect(records[0].summary.count <= TaskHistory.maxSummaryChars)
+        }
+        #expect(records[0].isSummary)
+        #expect(records[0].summary.contains("- task 49-9: "))
+    }
+
+    @Test("An already bloated history record is shrunk, a normal one is untouched")
+    func bloatedTaskRecordIsShrunk() {
+        let big = TaskRecord(prompt: "p", summary: String(repeating: "a", count: 1_000_000) + "END", commandsRun: [], isSummary: true)
+        let fixed = TaskHistory.bounded(big)
+        #expect(fixed.id == big.id)
+        #expect(fixed.summary.count == TaskHistory.maxSummaryChars)
+        #expect(fixed.summary.hasSuffix("END"))
+        #expect(TaskHistory.bounded(TaskRecord(prompt: "p", summary: "short", commandsRun: [])).summary == "short")
+    }
+
     // MARK: - isToolFailure (status-line-only classification)
 
     @Test("Error status line is a failure")

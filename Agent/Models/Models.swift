@@ -235,7 +235,7 @@ struct TaskRecord: Codable, Identifiable {
     let id: UUID
     let date: Date
     let prompt: String
-    let summary: String
+    var summary: String
     let commandsRun: [String]
     /// True if this record is a condensed summary of older records
     var isSummary: Bool
@@ -352,8 +352,27 @@ final class TaskHistory {
         }
     }
 
+    /// Longest summary a record may keep. The fallback folds the previous summary into
+    /// the next one, so without a cap it grows forever (seen at 19.6 MB), and every
+    /// save and every history view copies all of it.
+    nonisolated static let maxSummaryChars = 20_000
+
+    /// `record` with its summary cut to the newest `maxSummaryChars`.
+    nonisolated static func bounded(_ record: TaskRecord) -> TaskRecord {
+        guard record.summary.utf8.count > maxSummaryChars else { return record }
+        var record = record
+        record.summary = String(record.summary.suffix(maxSummaryChars))
+        return record
+    }
+
     /// Fallback if API call fails — just concatenate into 1 record.
     private func fallbackSummarize() {
+        records = [Self.condensed(records)]
+        save()
+        isSummarizing = false
+    }
+
+    nonisolated static func condensed(_ records: [TaskRecord]) -> TaskRecord {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
         formatter.timeStyle = .short
@@ -365,15 +384,12 @@ final class TaskHistory {
             r.isSummary ? r.summary : "- \(r.prompt): \(r.summary)"
         }.joined(separator: "\n")
 
-        let summaryRecord = TaskRecord(
+        return bounded(TaskRecord(
             prompt: "(Summary of \(records.count) tasks, \(firstDate) – \(lastDate))",
             summary: condensed,
             commandsRun: [],
             isSummary: true
-        )
-        records = [summaryRecord]
-        save()
-        isSummarizing = false
+        ))
     }
 
     /// Network request off main actor
@@ -409,13 +425,16 @@ final class TaskHistory {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
             let data = try Data(contentsOf: fileURL)
-            records = try JSONDecoder().decode([TaskRecord].self, from: data)
+            // Shrink summaries that grew without limit in earlier versions.
+            records = try JSONDecoder().decode([TaskRecord].self, from: data).map(Self.bounded)
         } catch {
             records = []
         }
     }
 
     private func save() {
+        // Unit tests run real task loops — keep their records out of the user's history.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         // Capture data synchronously on main actor, then write async
         let data: Data?
         do {
