@@ -144,6 +144,7 @@ extension AgentViewModel {
         let claude = services.claude
         let openAICompatible = services.openAICompatible
         let ollama = services.ollama
+        let museCode = services.museCode
 
         // Sub-agent tool groups — configurable by parent, defaults to Core+Work+Code. Deliberately NOT including
         // Tool.Group.subAgents in the default, so a spawned child cannot recursively spawn grandchildren without explicit parent opt-in. The maxSubAgents=3 cap is enforced per-parent, so recursive spawning would silently blow past it. Parents that need multi-level orchestration can pass agent.toolGroups explicitly.
@@ -181,6 +182,9 @@ extension AgentViewModel {
                     response = try await claude.sendStreaming(messages: messages, activeGroups: activeGroups) { _ in }
                 } else if let openAICompatible {
                     let r = try await openAICompatible.sendStreaming(messages: messages, activeGroups: activeGroups) { _ in }
+                    response = (r.content, r.stopReason, r.inputTokens, r.outputTokens)
+                } else if let museCode {
+                    let r = try await museCode.sendStreaming(messages: messages, activeGroups: activeGroups) { _ in }
                     response = (r.content, r.stopReason, r.inputTokens, r.outputTokens)
                 } else if let ollama {
                     let r = try await ollama.sendStreaming(messages: messages, activeGroups: activeGroups) { _ in }

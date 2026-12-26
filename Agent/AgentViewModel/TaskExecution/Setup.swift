@@ -17,6 +17,7 @@ extension AgentViewModel {
         var codex: CodexService?
         var openAICompatible: OpenAICompatibleService?
         var ollama: OllamaService?
+        var museCode: MuseCodeService?
         var foundationModel: FoundationModelService?
     }
 
@@ -27,6 +28,7 @@ extension AgentViewModel {
     func makeCompactSummarizer(services: LLMServiceBundle, log: ((String) -> Void)? = nil) -> CompactSummarizer? {
         guard services.claude != nil || services.codex != nil
             || services.openAICompatible != nil || services.ollama != nil
+            || services.museCode != nil
         else { return nil }
         return { request in
             do {
@@ -35,6 +37,7 @@ extension AgentViewModel {
                 else if let s = services.codex { r = try await s.send(messages: request) }
                 else if let s = services.openAICompatible { r = try await s.send(messages: request) }
                 else if let s = services.ollama { r = try await s.send(messages: request) }
+                else if let s = services.museCode { r = try await s.send(messages: request) }
                 else { return nil }
                 TokenUsageStore.shared.record(inputTokens: r.inputTokens, outputTokens: r.outputTokens)
                 log?("🗜️ Summary call: \(r.inputTokens) in / \(r.outputTokens) out")
@@ -99,6 +102,7 @@ extension AgentViewModel {
         var openAICompatible: OpenAICompatibleService?
         var ollama: OllamaService?
         var foundationModelService: FoundationModelService?
+        var museCodeService: MuseCodeService?
 
         if provider == .codex {
             codex = CodexService(
@@ -141,7 +145,7 @@ extension AgentViewModel {
         }
         // OpenAI-compatible service — URLs from LLMRegistry (single source of truth)
         switch provider {
-        case .claude, .codex, .ollama, .localOllama, .foundationModel:
+        case .claude, .codex, .ollama, .localOllama, .foundationModel, .museCode:
             openAICompatible = nil
         case .lmStudio where lmStudioProtocol == .anthropic:
             openAICompatible = nil
@@ -193,12 +197,16 @@ extension AgentViewModel {
         }
         foundationModelService = provider == .foundationModel
             ? FoundationModelService(historyContext: historyContext, projectFolder: projectFolder) : nil
+        museCodeService = provider == .museCode
+            ? MuseCodeService(model: modelName, historyContext: historyContext,
+                              projectFolder: projectFolder, maxTokens: mt) : nil
 
         // Set temperature per provider
         claude?.temperature = temperatureForProvider(provider == .claude ? .claude : provider)
         codex?.temperature = temperatureForProvider(provider)
         ollama?.temperature = temperatureForProvider(provider)
         openAICompatible?.temperature = temperatureForProvider(provider)
+        museCodeService?.temperature = temperatureForProvider(provider)
 
         // Reasoning effort — thinking budget for Claude, reasoning_effort pass-through
         // for OpenAI-compatible. "off" leaves each service's default untouched.
@@ -213,6 +221,7 @@ extension AgentViewModel {
             codex: codex,
             openAICompatible: openAICompatible,
             ollama: ollama,
+            museCode: museCodeService,
             foundationModel: foundationModelService
         )
     }

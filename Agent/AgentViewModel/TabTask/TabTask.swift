@@ -405,6 +405,16 @@ extension AgentViewModel {
                     response = (r.content, r.stopReason, r.inputTokens, r.outputTokens)
 
                     tab.flushStreamBuffer()
+                } else if let museCode = services.museCode {
+                    let r = try await museCode.sendStreaming(messages: sendMessages, activeGroups: activeGroups) { [weak tab] delta in
+                        Task { @MainActor in
+                            tab?.isLLMThinking = false
+                            tab?.appendStreamDelta(delta)
+                        }
+                    }
+                    response = (r.content, r.stopReason, r.inputTokens, r.outputTokens)
+
+                    tab.flushStreamBuffer()
                 } else if let openAICompatible = services.openAICompatible {
                     let r = try await openAICompatible
                         .sendStreaming(messages: sendMessages, activeGroups: activeGroups) { [weak tab] delta in
