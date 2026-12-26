@@ -65,6 +65,9 @@ final class MuseHostConnection: @unchecked Sendable {
     private let lock = NSLock()
     private let process = Process()
     private let stdinHandle: FileHandle
+    /// Held for the connection's lifetime: a released Pipe closes its fds,
+    /// and `muse serve` exits when its stdout reader goes away.
+    private let pipes: [Pipe]
     private let stderrTail = LockedTail(limit: 4096)
 
     private var nextID = 1
@@ -80,8 +83,9 @@ final class MuseHostConnection: @unchecked Sendable {
         var completion: ((Result<[[String: Any]], Error>) -> Void)?
     }
 
-    private init(stdin: FileHandle) {
-        self.stdinHandle = stdin
+    private init(stdin: Pipe, stdout: Pipe, stderr: Pipe) {
+        self.stdinHandle = stdin.fileHandleForWriting
+        self.pipes = [stdin, stdout, stderr]
     }
 
     /// Run `body` under the lock. Sync only — the only place lock()/unlock() is called.
@@ -98,7 +102,7 @@ final class MuseHostConnection: @unchecked Sendable {
         let stdinPipe = Pipe()
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        let conn = MuseHostConnection(stdin: stdinPipe.fileHandleForWriting)
+        let conn = MuseHostConnection(stdin: stdinPipe, stdout: stdoutPipe, stderr: stderrPipe)
         conn.process.executableURL = URL(fileURLWithPath: museBinary)
         conn.process.arguments = ["serve", "--no-session-log"]
         conn.process.standardInput = stdinPipe.fileHandleForReading
@@ -146,7 +150,7 @@ final class MuseHostConnection: @unchecked Sendable {
 
     private func handleExit() {
         let err = MuseError.hostStartFailed(
-            "`muse serve` exited\(stderrTail.string.isEmpty ? "" : ": " + stderrTail.string)")
+            "`muse serve` exited (status \(process.terminationStatus))\(stderrTail.string.isEmpty ? "" : ": " + stderrTail.string)")
         let (pend, active) = sync { () -> ([Int: CheckedContinuation<Any, Error>], [String: TurnRecord]) in
             exitError = err
             let pend = pending
