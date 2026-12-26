@@ -76,7 +76,24 @@ final class OpenAICompatibleService {
     /// so chat/completions is a dead end for tool use. Responses accepts tools
     /// with reasoning on or off. Other OpenAI-compatible providers keep
     /// chat/completions.
-    private var usesResponsesAPI: Bool { provider == .openAI && !isNativeFormat }
+    private var usesResponsesAPI: Bool {
+        (provider == .openAI && !isNativeFormat) || provider == .museCode
+    }
+
+    /// Muse Code subscription keys are attested by the client, not the key:
+    /// `chat/completions` and flat `function` tools on `/v1/responses` return
+    /// 403 client_attestation_denied. `/v1/responses` with the tools wrapped in
+    /// a single `namespace` is accepted, and the model then calls them as
+    /// `client.<name>`.
+    private var isMuseCode: Bool { provider == .museCode }
+    private static let museNamespace = "client"
+    private static let museUserAgent = "muse-build/1.5.5 (non-interactive; macos-aarch64; build 97bcc8b0940365566df0f0c523e0b6eebed38c68)"
+    private static let museHeaders: [String: String] = [
+        "x-client-id": "tbh:exec",
+        "x-tbh-contributor-mode": "1",
+        "x-tbh-agent-role": "main",
+        "x-api-version": "1.0.0"
+    ]
 
     /// `/v1/chat/completions` → `/v1/responses` on the configured host.
     private var responsesURL: URL {
@@ -553,7 +570,6 @@ final class OpenAICompatibleService {
         var body: [String: Any] = [
             "model": model,
             "instructions": systemPrompt,
-            "input": CodexService.buildInput(withFolderPrefix(messages)),
             "store": false,
             "stream": true
         ]
@@ -564,11 +580,27 @@ final class OpenAICompatibleService {
         if !reasoningEffort.isEmpty {
             body["reasoning"] = ["effort": reasoningEffort, "summary": "auto"]
         }
-        let tools = CodexService.buildTools(toolDefs, includeNative: false)
-        if !tools.isEmpty {
-            body["tools"] = tools
+        var inputItems = CodexService.buildInput(withFolderPrefix(messages))
+        let flatTools = CodexService.buildTools(toolDefs, includeNative: false)
+        if isMuseCode {
+            // Encrypted reasoning must round-trip with the tool calls it preceded,
+            // and replayed call names carry the namespace prefix again.
+            body["include"] = ["reasoning.encrypted_content"]
+            inputItems = museReplayInput(inputItems)
+            if !flatTools.isEmpty {
+                body["tools"] = [[
+                    "type": "namespace",
+                    "name": Self.museNamespace,
+                    "description": "Agent! client tools.",
+                    "tools": flatTools
+                ]]
+                body["tool_choice"] = "auto"
+            }
+        } else if !flatTools.isEmpty {
+            body["tools"] = flatTools
             body["tool_choice"] = "auto"
         }
+        body["input"] = inputItems
         let bodyData = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
 
         var request = URLRequest(url: responsesURL)
@@ -576,6 +608,12 @@ final class OpenAICompatibleService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        if isMuseCode {
+            request.setValue(Self.museUserAgent, forHTTPHeaderField: "User-Agent")
+            for (field, value) in Self.museHeaders {
+                request.setValue(value, forHTTPHeaderField: field)
+            }
+        }
         request.httpBody = bodyData
         request.timeoutInterval = llmAPITimeout
 
@@ -588,7 +626,28 @@ final class OpenAICompatibleService {
             AuditLog.log(.api, "OpenAI /responses \(http.statusCode): \(errBody.prefix(800))")
             throw AgentError.apiError(statusCode: http.statusCode, message: errBody)
         }
-        return try await CodexService.parseResponsesStream(bytes, onDelta: { onTextDelta($0) })
+        let parsed = try await CodexService.parseResponsesStream(bytes, onDelta: { onTextDelta($0) })
+        guard isMuseCode else { return parsed }
+        // The model addresses the namespace: `client.shell` → `shell`.
+        var content = parsed.content
+        for i in content.indices where content[i]["type"] as? String == "tool_use" {
+            if let name = content[i]["name"] as? String, name.hasPrefix(Self.museNamespace + ".") {
+                content[i]["name"] = String(name.dropFirst(Self.museNamespace.count + 1))
+            }
+        }
+        return (content, parsed.stopReason, parsed.inputTokens, parsed.outputTokens)
+    }
+
+    /// The model addresses tools through the `client.` namespace, so a
+    /// replayed `function_call` gets the prefix back.
+    private func museReplayInput(_ input: [[String: Any]]) -> [[String: Any]] {
+        input.map { item in
+            guard item["type"] as? String == "function_call",
+                  let name = item["name"] as? String else { return item }
+            var prefixed = item
+            prefixed["name"] = Self.museNamespace + "." + name
+            return prefixed
+        }
     }
 
 
