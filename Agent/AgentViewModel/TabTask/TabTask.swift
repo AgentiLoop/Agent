@@ -441,7 +441,8 @@ extension AgentViewModel {
                 }
                 // Strip done/task_complete from LLM Output
                 Self.stripCompletionText(&tab.rawLLMOutput)
-                // Wait for drip to finish (avatar tabs keep showing only what's been spoken)
+                // Finish cosmetic typing immediately; tool execution must not wait for animation.
+                tab.dripTask?.cancel()
                 await tab.dripTask?.value
                 if !tab.isAvatarTab, !tab.rawLLMOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     tab.displayedLLMOutput = tab.rawLLMOutput
