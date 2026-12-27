@@ -10,6 +10,16 @@ import CryptoKit
 
 // MARK: - Native Tool Handler — File Operations
 
+/// `detail:"more"` timestamps for `file(action:"read_dir")` — `ls -la` style.
+extension DateFormatter {
+    static let readDirStamp: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMM dd HH:mm"
+        return f
+    }()
+}
+
 /// Tracks the last edit attempt per tab to detect and reject consecutive duplicate edits.
 /// Prevents the LLM from retrying the exact same old_string on the exact same file — a sign
 /// it's stuck in a loop. The guard fires at the dispatch layer (code-level, not prompt-only).
@@ -432,15 +442,27 @@ extension AgentViewModel {
             let rawDir = input["path"] as? String ?? pf
             let displayDir = CodingService.trimHome(rawDir)
             let detail = (input["detail"] as? String ?? "slim") == "more"
-            let cmd = detail
-                ? "ls -la . 2>/dev/null"
-                : "find . -maxdepth 1 -not -name '.*' 2>/dev/null | sed 's|^\\./||' | sort"
-            let result = await executeViaUserAgent(command: cmd, workingDirectory: rawDir, silent: !detail)
-            let raw = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            return raw.isEmpty ? "Directory not found or empty" : "[project folder: \(displayDir)]\n\(raw)"
+            let expanded = (rawDir as NSString).expandingTildeInPath
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDir), isDir.boolValue else {
+                return "Error: path does not exist or is not a directory: \(displayDir)"
+            }
+            let names = ((try? FileManager.default.contentsOfDirectory(atPath: expanded)) ?? [])
+                .filter { !$0.hasPrefix(".") }
+                .sorted()
+            if names.isEmpty { return "Directory is empty: \(displayDir)" }
+            if !detail { return "[project folder: \(displayDir)]\n" + names.joined(separator: "\n") }
+            let rows = names.map { name -> String in
+                let full = (expanded as NSString).appendingPathComponent(name)
+                let attrs = try? FileManager.default.attributesOfItem(atPath: full)
+                let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+                let date = (attrs?[.modificationDate] as? Date)
+                    .map { DateFormatter.readDirStamp.string(from: $0) } ?? "-"
+                return "\(size)\t\(date)\t\(name)"
+            }
+            return "[project folder: \(displayDir)]\n" + rows.joined(separator: "\n")
         case "mkdir":
             let rawPath = input["path"] as? String ?? ""
-            guard !rawPath.isEmpty else { return "Error: path is required for mkdir. Recovery: pass path:\"/dir/to/create\"." }
             let stripped = rawPath.hasPrefix("./") ? String(rawPath.dropFirst(2)) : rawPath
             let resolved = stripped.hasPrefix("/") || stripped.hasPrefix("~")
                 ? (stripped as NSString).expandingTildeInPath
