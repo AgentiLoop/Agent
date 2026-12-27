@@ -463,6 +463,7 @@ extension AgentViewModel {
             return "[project folder: \(displayDir)]\n" + rows.joined(separator: "\n")
         case "mkdir":
             let rawPath = input["path"] as? String ?? ""
+            guard !rawPath.isEmpty else { return "Error: path is required for mkdir. Recovery: pass path:\"/dir/to/create\"." }
             let stripped = rawPath.hasPrefix("./") ? String(rawPath.dropFirst(2)) : rawPath
             let resolved = stripped.hasPrefix("/") || stripped.hasPrefix("~")
                 ? (stripped as NSString).expandingTildeInPath
