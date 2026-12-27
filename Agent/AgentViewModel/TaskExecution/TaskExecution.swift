@@ -409,7 +409,8 @@ extension AgentViewModel {
                 timeoutRetryCount = 0 // Reset on successful response
                 // Strip done/task_complete from LLM Output
                 Self.stripCompletionText(&rawLLMOutput)
-                // Wait for drip to finish
+                // Finish cosmetic typing immediately; tool execution must not wait for animation.
+                dripTask?.cancel()
                 await dripTask?.value
                 if !rawLLMOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     displayedLLMOutput = rawLLMOutput
