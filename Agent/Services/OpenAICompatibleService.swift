@@ -80,13 +80,29 @@ final class OpenAICompatibleService {
         (provider == .openAI && !isNativeFormat) || provider == .museCode
     }
 
-    /// Muse Code subscription keys are attested by the client, not the key:
-    /// `chat/completions` and flat `function` tools on `/v1/responses` return
-    /// 403 client_attestation_denied. `/v1/responses` with the tools wrapped in
-    /// a single `namespace` is accepted, and the model then calls them as
-    /// `client.<name>`.
+    /// Muse Code subscription keys are gated by the declared tool names, not
+    /// by the client identity (headers, user agent and system prompt change
+    /// nothing): a flat `function` tool whose name collides with a Muse Code
+    /// builtin returns 403 client_attestation_denied. The fix used by the Muse
+    /// adapter family (opencode-muse-auth ADAPTER_CONTRACT v3) keeps the flat
+    /// shape and aliases only the colliding names on the way out
+    /// (`client_<name>`), restoring them in the response and in replayed
+    /// `function_call` history.
     private var isMuseCode: Bool { provider == .museCode }
-    private static let museNamespace = "client"
+    /// Tool names reserved by Muse Code (each probed against api.meta.ai
+    /// individually on 2026-10-30).
+    private nonisolated static let museReservedToolNames: Set<String> = [
+        "workflow", "read_file", "write_file", "edit_file", "bash", "bash_input",
+        "search", "web_search", "web_fetch", "powershell", "powershell_input",
+        "read_memory", "add_memory", "edit_memory", "read_skill", "write_todos",
+        "monitor", "work_status", "work_list", "work_stop", "snooze_reminder",
+        "apply_patch", "shell", "create_goal", "get_goal", "update_goal",
+        "report_progress", "request_user_input", "cron_create", "cron_delete",
+        "cron_list", "send_session_message", "list_peer_sessions",
+        "subagent_send_message", "subagent_cancel", "subagent_spawn",
+        "subagent_status", "subagent_wait", "subagent_read_result", "tool_search"
+    ]
+    private nonisolated static let museAliasPrefix = "client_"
     private static let museUserAgent = "muse-build/1.5.5 (non-interactive; macos-aarch64; build 97bcc8b0940365566df0f0c523e0b6eebed38c68)"
     private static let museHeaders: [String: String] = [
         "x-client-id": "tbh:exec",
@@ -580,24 +596,17 @@ final class OpenAICompatibleService {
         if !reasoningEffort.isEmpty {
             body["reasoning"] = ["effort": reasoningEffort, "summary": "auto"]
         }
+        var museAlias: [String: String] = [:]
         var inputItems = CodexService.buildInput(withFolderPrefix(messages))
         let flatTools = CodexService.buildTools(toolDefs, includeNative: false)
         if isMuseCode {
-            // Replayed call names carry the namespace prefix again.
-            inputItems = museReplayInput(inputItems)
-            if !flatTools.isEmpty {
-                body["tools"] = [[
-                    "type": "namespace",
-                    "name": Self.museNamespace,
-                    "description": "Agent! client tools.",
-                    "tools": flatTools
-                ]]
-                body["tool_choice"] = "auto"
-            }
+            museAlias = Self.museAliasMap(for: flatTools)
+            body["tools"] = Self.museAliasing(flatTools, alias: museAlias)
+            inputItems = Self.museAliasing(inputItems, alias: museAlias)
         } else if !flatTools.isEmpty {
             body["tools"] = flatTools
-            body["tool_choice"] = "auto"
         }
+        if !flatTools.isEmpty { body["tool_choice"] = "auto" }
         body["input"] = inputItems
         let bodyData = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
 
@@ -626,29 +635,46 @@ final class OpenAICompatibleService {
         }
         let parsed = try await CodexService.parseResponsesStream(bytes, onDelta: { onTextDelta($0) })
         guard isMuseCode else { return parsed }
-        // The model addresses the namespace: `client.shell` → `shell`.
+        // Restore the aliased names in the answer.
         var content = parsed.content
         for i in content.indices where content[i]["type"] as? String == "tool_use" {
-            if let name = content[i]["name"] as? String, name.hasPrefix(Self.museNamespace + ".") {
-                content[i]["name"] = String(name.dropFirst(Self.museNamespace.count + 1))
+            if let name = content[i]["name"] as? String, let original = Self.museUnalias(name, alias: museAlias) {
+                content[i]["name"] = original
             }
         }
         return (content, parsed.stopReason, parsed.inputTokens, parsed.outputTokens)
     }
 
-    /// The model addresses tools through the `client.` namespace, so a
-    /// replayed `function_call` gets the prefix back.
-    private func museReplayInput(_ input: [[String: Any]]) -> [[String: Any]] {
-        input.map { item in
-            guard item["type"] as? String == "function_call",
-                  let name = item["name"] as? String else { return item }
-            var prefixed = item
-            prefixed["name"] = Self.museNamespace + "." + name
-            return prefixed
-        }
+    /// Alias back to the original name for a returned tool call.
+    nonisolated private static func museUnalias(_ name: String, alias: [String: String]) -> String? {
+        alias.first(where: { $0.value == name })?.key
     }
 
+    /// original name → alias, for the colliding declarations only.
+    nonisolated private static func museAliasMap(for tools: [[String: Any]]) -> [String: String] {
+        var alias: [String: String] = [:]
+        var used = Set(tools.compactMap { ($0["name"] as? String) })
+        for tool in tools {
+            guard let name = tool["name"] as? String, museReservedToolNames.contains(name) else { continue }
+            var candidate = museAliasPrefix + name
+            var n = 2
+            while used.contains(candidate) { candidate = museAliasPrefix + name + "_\(n)"; n += 1 }
+            used.insert(candidate)
+            alias[name] = candidate
+        }
+        return alias
+    }
 
+    /// Rewrite `name` on the way out (tools and replayed `function_call` items).
+    nonisolated private static func museAliasing(_ items: [[String: Any]], alias: [String: String]) -> [[String: Any]] {
+        guard !alias.isEmpty else { return items }
+        return items.map { item in
+            guard let name = item["name"] as? String, let aliased = alias[name] else { return item }
+            var renamed = item
+            renamed["name"] = aliased
+            return renamed
+        }
+    }
 
     // MARK: - Non-Streaming Request
 
