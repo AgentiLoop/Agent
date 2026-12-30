@@ -169,6 +169,69 @@ struct ActivityLogTabCacheTests {
     }
 }
 
+/// Memory growth regressions: closed tabs held by the drip loop, the typesetter's glyph buffer
+/// sized by one huge line, and a full log being re-trimmed on every flush.
+@Suite("Memory growth")
+@MainActor
+struct MemoryGrowthTests {
+
+    @Test("Stopping a tab mid-stream ends the drip loop and frees the tab")
+    func stoppedTabIsFreed() async throws {
+        let vm = AgentViewModel()
+        weak var weakTab: ScriptTab?
+        do {
+            let tab = ScriptTab(scriptName: "leak")
+            tab.isRunning = false
+            tab.isLLMRunning = true
+            tab.appendStreamDelta("hi")
+            #expect(tab.dripTask != nil)
+            weakTab = tab
+            vm.stopTabTask(tab: tab)
+        }
+        for _ in 0..<100 where weakTab != nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(weakTab == nil, "drip loop still holds the stopped tab")
+    }
+
+    @Test("Long lines are broken, text and attributes kept, characters never split")
+    func longLines() {
+        typealias C = ActivityLogView.Coordinator
+        let source = "short\n" + String(repeating: "x", count: C.maxLineLength - 1)
+            + String(repeating: "👩‍👩‍👧", count: 4_000) + "\nend\n"
+        let rendered = NSMutableAttributedString(string: source)
+        rendered.addAttribute(.link, value: "l", range: NSRange(location: 0, length: rendered.length))
+        let out = C.breakLongLines(rendered)
+        let lines = out.string.components(separatedBy: "\n")
+        #expect(lines.allSatisfy { ($0 as NSString).length <= C.maxLineLength })
+        #expect(lines.joined() == source.replacingOccurrences(of: "\n", with: ""))
+        #expect(lines.joined().count == lines.reduce(0) { $0 + $1.count }, "a character was split")
+        var range = NSRange()
+        _ = out.attribute(.link, at: 0, longestEffectiveRange: &range, in: NSRange(location: 0, length: out.length))
+        #expect(range.length == out.length)
+
+        let exact = NSAttributedString(string: String(repeating: "y", count: C.maxLineLength) + "\n")
+        #expect(C.breakLongLines(exact).string == exact.string)
+        #expect(!C().renderMarkdownOnly(String(repeating: "z", count: 25_000)).string
+            .components(separatedBy: "\n").contains { $0.count > C.maxLineLength })
+    }
+
+    @Test("A full log is trimmed once, then has room for a fifth of the cap")
+    func capLeavesRoom() {
+        let cap = 10_000, line = "é" + String(repeating: "x", count: 97) + "\n" // 100 bytes
+        var log = "", trims = 0
+        for _ in 0..<300 {
+            let next = log + line
+            log = ScriptTab.capActivityLog(next, cap: cap)
+            if log != next { trims += 1 }
+            #expect(log.utf8.count <= cap)
+        }
+        #expect((9...11).contains(trims), "trimmed \(trims) times for 200 lines past the cap")
+        #expect(log.hasPrefix(ScriptTab.trimBanner + "é"))
+        #expect(log.components(separatedBy: ScriptTab.trimBanner).count == 2)
+        let oneLine = ScriptTab.capActivityLog(String(repeating: "é", count: cap), cap: cap)
+        #expect(oneLine.dropFirst(ScriptTab.trimBanner.count).allSatisfy { $0 == "é" })
+    }
+}
+
 /// Deterministic xorshift RNG so fuzz failures are reproducible.
 struct SeededRNG: RandomNumberGenerator {
     var state: UInt64

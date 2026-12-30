@@ -374,7 +374,7 @@ final class ScriptTab: Identifiable {
     /// enforces the byte cap. Always idempotent. Prepends `trimBanner` once.
     /// - Parameter keepRecentTasks: if set, keep only the last N task sections
     ///   (split by `AgentViewModel.newTaskMarker`). If nil, only byte cap applies.
-    /// - Parameter cap: character cap (defaults to `logCap`).
+    /// - Parameter cap: UTF-8 byte cap (defaults to `logCap`).
     nonisolated static func capActivityLog(_ log: String, keepRecentTasks: Int? = nil, cap: Int = logCap) -> String {
         var result = log
 
@@ -389,16 +389,17 @@ final class ScriptTab: Identifiable {
             }
         }
 
-        // Pass 2: byte cap. Snaps to next newline so we never start mid-line.
-        // utf8.count is O(1) for native strings and >= character count, so the
-        // common under-cap path never walks the string.
-        guard result.utf8.count > cap, result.count > cap else { return result }
-        let target = max(0, cap - trimBanner.count)
-        var trimmed = String(result.dropFirst(result.count - target))
-        if let nl = trimmed.firstIndex(of: "\n") {
-            trimmed = String(trimmed[trimmed.index(after: nl)...])
+        // Pass 2: byte cap. utf8.count is O(1) for native strings. Trims to 80% of the cap, so a
+        // full log is cut and copied once per cap/5 of new output instead of on every flush.
+        guard result.utf8.count > cap else { return result }
+        let bytes = result.utf8
+        var start = bytes.index(bytes.endIndex, offsetBy: -(cap / 5 * 4))
+        if let nl = bytes[start...].firstIndex(of: UInt8(ascii: "\n")) {
+            start = bytes.index(after: nl) // never start mid-line
+        } else {
+            while String.Index(start, within: result) == nil { start = bytes.index(after: start) } // never split a character
         }
-        return trimBanner + trimmed
+        return trimBanner + result[start...]
     }
 
     func flush() {

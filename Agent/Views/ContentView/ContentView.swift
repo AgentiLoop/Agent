@@ -32,6 +32,7 @@ struct ContentView: View {
     @State private var userQuestionText = ""
     @State private var userAnswerText = ""
     @State private var keyMonitor: Any?
+    @State private var menuObservers: [NSObjectProtocol] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -575,6 +576,8 @@ struct ContentView: View {
                 NSEvent.removeMonitor(monitor)
                 keyMonitor = nil
             }
+            menuObservers.forEach(NotificationCenter.default.removeObserver)
+            menuObservers = []
         }
     }
 
@@ -589,9 +592,10 @@ struct ContentView: View {
     ]
 
     func setupMenuObservers() {
-        for name in Self.menuNotifications {
+        guard menuObservers.isEmpty else { return }
+        menuObservers = Self.menuNotifications.map { name in
             let menuName = name
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+            return NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { [self] in handleMenuCommand(menuName) }
             }
         }

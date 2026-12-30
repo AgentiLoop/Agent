@@ -117,6 +117,9 @@ extension AgentViewModel {
             await TabLogRouter.$current.withValue(tab) {
                 await executeTabTask(tab: tab, prompt: prompt)
             }
+            // A stream that ended in an error never reached flushStreamBuffer; without this the
+            // drip loop idles forever and keeps the tab alive. Cancelled tasks: see stopTabTask.
+            if !Task.isCancelled { tab.flushStreamBuffer() }
             // Avatar tabs read the reply aloud (both the done and fall-through paths set the summary).
             if tab.isAvatarTab, !Task.isCancelled, !tab.lastTaskCompletionSummary.isEmpty {
                 AvatarController.shared.sayReply(tab.lastTaskCompletionSummary)
@@ -142,6 +145,7 @@ extension AgentViewModel {
         tab.isLLMThinking = false
         tab.currentTaskPrompt = ""
         tab.currentAppleAIPrompt = ""
+        tab.flushStreamBuffer() // ends the drip loop, which otherwise waits for more text forever
         if queueCount > 0 {
             tab.appendLog("🚫 Cancelled. \(queueCount) queued task(s) cleared.")
         } else {

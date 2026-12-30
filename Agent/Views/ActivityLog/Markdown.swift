@@ -14,7 +14,7 @@ extension ActivityLogView.Coordinator {
         let htmlMatches = MarkdownPatterns.htmlPathPattern?.matches(in: text, range: fullRange) ?? []
 
         guard !imageMatches.isEmpty || !htmlMatches.isEmpty else {
-            return renderMarkdown(text)
+            return Self.breakLongLines(renderMarkdown(text))
         }
 
         // Same logic as buildAttributedString for path-to-link conversion
@@ -41,7 +41,7 @@ extension ActivityLogView.Coordinator {
         }
         allMatches.sort { $0.range.location < $1.range.location }
 
-        guard !allMatches.isEmpty else { return renderMarkdown(text) }
+        guard !allMatches.isEmpty else { return Self.breakLongLines(renderMarkdown(text)) }
 
         let baseAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -75,7 +75,7 @@ extension ActivityLogView.Coordinator {
             result.append(renderMarkdown(nsText.substring(with: remainingRange)))
         }
 
-        return result
+        return Self.breakLongLines(result)
     }
 
     /// / Build attributed string from text. Converts image/HTML paths to clickable links. / Source `activityLog` is
@@ -130,7 +130,7 @@ extension ActivityLogView.Coordinator {
 
         guard !imageMatches.isEmpty || !htmlMatches.isEmpty else {
             let rendered = renderMarkdown(cleanText, progress: render)
-            return Self.styleTrimBanner(rendered, font: font)
+            return Self.styleTrimBanner(Self.breakLongLines(rendered), font: font)
         }
 
         // Merge all matches sorted by location
@@ -159,7 +159,7 @@ extension ActivityLogView.Coordinator {
 
         guard !allMatches.isEmpty else {
             let rendered = renderMarkdown(cleanText, progress: render)
-            return Self.styleTrimBanner(rendered, font: font)
+            return Self.styleTrimBanner(Self.breakLongLines(rendered), font: font)
         }
 
         let result = NSMutableAttributedString()
@@ -193,7 +193,41 @@ extension ActivityLogView.Coordinator {
             result.append(renderMarkdown(nsText.substring(with: remainingRange), progress: render?.offset(by: lastEnd)))
         }
 
-        return Self.styleTrimBanner(result, font: font)
+        return Self.styleTrimBanner(Self.breakLongLines(result), font: font)
+    }
+
+    /// Longest line (UTF-16) handed to TextKit.
+    nonisolated static let maxLineLength = 10_000
+
+    /// Insert a newline every `maxLineLength` units into longer lines. AppKit's shared typesetter
+    /// grows its glyph buffer to fit the longest line ever laid out and never shrinks it.
+    nonisolated static func breakLongLines(_ rendered: NSAttributedString) -> NSAttributedString {
+        guard rendered.length > maxLineLength else { return rendered }
+        let ns = rendered.string as NSString
+        var breaks: [Int] = []
+        var lineStart = 0
+        while ns.length - lineStart > maxLineLength {
+            let window = NSRange(location: lineStart, length: maxLineLength + 1)
+            let newline = ns.range(of: "\n", options: .backwards, range: window)
+            if newline.location != NSNotFound {
+                lineStart = newline.location + 1
+            } else {
+                // Never split a surrogate pair or combined character.
+                let cut = ns.rangeOfComposedCharacterSequence(at: lineStart + maxLineLength).location
+                lineStart = cut > lineStart ? cut : lineStart + maxLineLength
+                breaks.append(lineStart)
+            }
+        }
+        guard !breaks.isEmpty else { return rendered }
+        let result = NSMutableAttributedString()
+        var from = 0
+        for cut in breaks {
+            result.append(rendered.attributedSubstring(from: NSRange(location: from, length: cut - from)))
+            result.append(NSAttributedString(string: "\n", attributes: rendered.attributes(at: cut - 1, effectiveRange: nil)))
+            from = cut
+        }
+        result.append(rendered.attributedSubstring(from: NSRange(location: from, length: rendered.length - from)))
+        return result
     }
 
     /// Apply yellow background + medium-weight styling to the trim-banner literal

@@ -187,7 +187,8 @@ extension AgentViewModel {
                 AvatarController.shared.setWorking(false)
             }
             tab.logFlushTask?.cancel()
-            tab.llmStreamFlushTask?.cancel()
+            tab.flushStreamBuffer()
+            tab.dripTask?.cancel() // the loop holds the tab strongly while it runs
             // Clear log before removal — prevents expensive NSAttributedString copy on tab switch
             tab.activityLog = ""
             tab.rawLLMOutput = ""
